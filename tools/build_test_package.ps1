@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) ('LeAccess-Steam-1.5.1-prueba-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')),
-    # Default: references/bepinex/, downloaded and hash-checked on first use.
-    [string]$BepInExArchive = (Join-Path (Split-Path -Parent $PSScriptRoot) 'references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'),
+    # Empty means references/bepinex/<pinned file>, downloaded and hash-checked on first use.
+    [string]$BepInExArchive = '',
     [switch]$SkipBuild,
     # Empty means Directory.Build.props decides (LeAccess.local.props or the Steam default).
     [string]$GameDir = ''
@@ -13,8 +13,14 @@ Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $output = [IO.Path]::GetFullPath($OutputPath)
-$loaderArchive = [IO.Path]::GetFullPath($BepInExArchive)
+
+# Pinned BepInEx loader. To update: change these three, then see reference/test-package.md.
+$loaderVersion = '6.0.0-be.788'
+$loaderUrl = 'https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip'
 $loaderHash = 'F4CC496BD098A0DF4164B81E3737297707F13A47C2478DBA2F60EEFAB784817A'
+
+$defaultLoaderArchive = [IO.Path]::GetFullPath((Join-Path $repo "references/bepinex/BepInEx-Unity.IL2CPP-win-x64-$loaderVersion.zip"))
+$loaderArchive = if ($BepInExArchive) { [IO.Path]::GetFullPath($BepInExArchive) } else { $defaultLoaderArchive }
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/')
 $stage = Join-Path $tempRoot ('LeAccess-test-package-' + [Guid]::NewGuid().ToString('N'))
 $payload = Join-Path $stage 'payload'
@@ -66,8 +72,6 @@ function Get-EntryHash($Entry) {
 if ([IO.Path]::GetExtension($output) -ine '.zip') { throw 'OutputPath must end with .zip.' }
 if ($output -ieq $loaderArchive) { throw 'OutputPath cannot overwrite the official loader archive.' }
 if (Test-Path -LiteralPath $output) { throw "Output already exists; choose a new path: $output" }
-$defaultLoaderArchive = [IO.Path]::GetFullPath((Join-Path $repo 'references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'))
-$loaderUrl = 'https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip'
 if (-not (Test-Path -LiteralPath $loaderArchive -PathType Leaf) -and $loaderArchive -ieq $defaultLoaderArchive) {
     Write-Host "Downloading the pinned BepInEx build to $loaderArchive"
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($loaderArchive)) | Out-Null
@@ -81,7 +85,7 @@ if (-not (Test-Path -LiteralPath $loaderArchive -PathType Leaf) -and $loaderArch
 }
 if (-not (Test-Path -LiteralPath $loaderArchive -PathType Leaf)) { throw "Loader archive missing: $loaderArchive" }
 if ((Get-FileHash -LiteralPath $loaderArchive -Algorithm SHA256).Hash -ne $loaderHash) {
-    throw 'Unexpected BepInEx archive hash. Use the official Unity.IL2CPP win-x64 6.0.0-be.788 ZIP.'
+    throw "Unexpected BepInEx archive hash. Use the official Unity.IL2CPP win-x64 $loaderVersion ZIP."
 }
 
 if (-not $SkipBuild) {
@@ -147,7 +151,7 @@ UpdateInteropAssemblies = true
 '@ 'BepInEx/config/BepInEx.cfg'
 
     $manifest = @('LeAccess test package; Windows x64; Last Epoch Steam 1.5.1.2 (build 25711439)',
-        "BepInEx 6.0.0-be.788 archive SHA256: $loaderHash", '', 'SHA256  Relative file path', '')
+        "BepInEx $loaderVersion archive SHA256: $loaderHash", '', 'SHA256  Relative file path', '')
     foreach ($relative in ($expected.Keys | Sort-Object -Culture en-US)) { $manifest += $expected[$relative] + '  ' + $relative }
     Add-PackageText ($manifest -join "`n") 'LeAccess-SHA256.txt'
 

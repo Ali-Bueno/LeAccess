@@ -9,11 +9,13 @@ only to the source build so it can reference the installed interop assemblies.
 ./tools/build_test_package.ps1
 ```
 
-The default source archive is the already downloaded official
-`%TEMP%/LeAccess-steam-port-20261001/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip`.
-For another location, pass `-BepInExArchive`. Its required SHA256 is
+The default source archive is
+`references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip` (gitignored).
+If it is missing, the script downloads it from the
+[official BepInEx builds](https://builds.bepinex.dev/projects/bepinex_be) and
+rejects it unless its SHA256 is
 `F4CC496BD098A0DF4164B81E3737297707F13A47C2478DBA2F60EEFAB784817A`.
-The archive comes from the [official BepInEx builds](https://builds.bepinex.dev/projects/bepinex_be).
+For another location, pass `-BepInExArchive`; that file is hash-checked too.
 It already includes Doorstop 4.5.0 and .NET 6.0.7; the recipient does not need
 a separate .NET install.
 
@@ -69,6 +71,24 @@ files, including all 228 original loader files and 21 license texts. Two builds
 from identical inputs produce identical ZIP hashes. Validation confirms the default
 repository-root location from another working directory and rejects a loader with
 an unexpected hash. There is no BAT launcher; recipients start the game through Steam.
+
+## Updating BepInEx
+
+The loader version is pinned deliberately: a new IL2CPP loader can change how
+interop is generated, which can silently break hooks. Nothing updates it
+automatically. To move to a new bleeding-edge build:
+
+1. In `tools/build_test_package.ps1`, change `$loaderVersion`, `$loaderUrl` and
+   `$loaderHash` (the SHA256 of the downloaded ZIP). Update the archive filename
+   default in `tests/BuildTestPackage.Tests.ps1` to match.
+2. In `LeAccess/LeAccess.csproj`, change the `BepInEx.Unity.IL2CPP` package version.
+3. In `packaging/test-package/THIRD-PARTY-NOTICES.txt` and `Leeme-LeAccess.txt`,
+   update the version, archive hash and source commit, and the bundled
+   Doorstop/.NET/Il2CppInterop versions if they changed.
+4. Install the new loader into the game, launch once to regenerate interop, then
+   run `./tools/run_tests.ps1` (including the patch-safety audit) and
+   `./tests/BuildTestPackage.Tests.ps1`.
+5. Test in game before releasing.
 
 ## Licenses and recipient limits
 
