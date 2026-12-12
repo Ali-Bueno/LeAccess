@@ -74,7 +74,8 @@ game-defined indices if necessary; avoid inventing units from raw numeric fields
 
 ### 3. Passive nodes
 
-Confirmed dedicated-reader gap, also recorded in `STATUS.md`.
+Confirmed dedicated-reader gap, also recorded in `STATUS.md` at the time (2026-10-02); since covered, see
+[passive reading](passive-reading.md).
 `last epoch code/PassiveTreeNavigable.cs:121` exposes `_navigationElements`,
 lines 136/149 the current row/column, and line 356 `ShowTooltip()`.
 `SkillSelectionReader.cs:29` handles `SkillsPanelManager`, followed by ordinary

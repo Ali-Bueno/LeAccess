@@ -138,7 +138,7 @@ Pure geometry/state, runtime ownership/anchors/sources, service priority,
 procedural rooms, live surface adapters and extracted catalog data have isolated
 source-linked checks. Actual source points are sampled independently from the
 installed colliders/navigation data. Current totals and deployment hash are in
-[STATUS.md](../STATUS.md).
+the [validation history](validation-history-20261003.md).
 
 The game remains closed for the user's next test. Check representative stairs,
 walkways and bridges; continuity between pieces; menu closure; language changes;

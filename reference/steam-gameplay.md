@@ -94,7 +94,7 @@ tests and native API checks establish behavior against the modeled cases, not
 audible success in a new play session. The temporary focus-probe plugin has been
 removed from the game; normal mod diagnostics will remain available in its log.
 All 21 suites passed (1,664 checks); the final main build/deployment completed with
-zero warnings/errors. Installed and built DLL hashes match (recorded in STATUS.md).
+zero warnings/errors. Installed and built DLL hashes match (recorded in the [validation history](validation-history-20261003.md)).
 Process checks before and after deployment confirmed the game was closed.
 
 Native-analysis scratch remains at `%TEMP%/LeAccess-class-native-20261002`.

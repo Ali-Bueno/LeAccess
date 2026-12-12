@@ -4,9 +4,8 @@
 > engineering, accessibility, testing, documentation,
 > reverse-engineering, and repository-hygiene rules.
 >
-> Agent-specific model orchestration belongs in the global `AGENTS.md`
-> or `CLAUDE.md`, not here. When an AI coding assistant works in this
-> repository, it should read this file before making changes.
+> When an AI coding assistant works in this repository, it should read
+> this file before making changes.
 
 ## 1. General engineering principles
 
@@ -148,8 +147,8 @@ UE4SS, Java mods, or unrelated hosts.
     `FindObjectOfType` every frame. Cache references and respect object
     lifecycle.
 -   Before starting a new BepInEx/Unity mod, read the project's BepInEx
-    reference documentation, if present (for example
-    `reference/engines/bepinex/`), covering version selection,
+    reference documentation, if present (in this repository,
+    `reference/steam-port.md`), covering version selection,
     Cpp2IL/metadata compatibility, interop generation, Unity-version
     repairs, Harmony/native safety, deployment, and runtime traps.
 

@@ -6,7 +6,8 @@ Status: first public test release. I have played about 20 hours with it and have
 tested with several characters, online and offline, including co-op with a friend, and the game is quite playable. It
 is not finished: some screens are still silent, and you will find rough edges.
 
-What changed recently is in [STATUS.md](STATUS.md); the technical notes behind each feature are in
+What changed in each release is in [CHANGELOG.md](CHANGELOG.md) and where the mod stands in [STATUS.md](STATUS.md);
+the technical notes behind each feature are in
 [reference/](reference/).
 
 ## Disclaimer
@@ -324,7 +325,8 @@ saves, account folders or tokens.
 # Development
 
 LeAccess is a BepInEx 6 IL2CPP plugin (Unity 6000.4.8f1, IL2CPP metadata 39). Durable engineering rules are in
-[PRINCIPLES.md](PRINCIPLES.md); progress in [STATUS.md](STATUS.md) and [WHATS_NEXT.md](WHATS_NEXT.md).
+[PRINCIPLES.md](PRINCIPLES.md); current state and next steps in [STATUS.md](STATUS.md); the archived
+session diary and handoffs in [reference/history/](reference/history/README.md).
 
 ## Requirements
 

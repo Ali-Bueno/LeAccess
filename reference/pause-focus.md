@@ -57,7 +57,7 @@ The audit now treats Harmony's managed `__state` separately from native argument
 while retaining Prefix/Postfix type agreement checks.
 
 Main build and Steam deployment succeeded without warnings/errors. The installed
-DLL hash is recorded in STATUS.md. A fresh Steam launch loaded the plugin and all
+DLL hash is recorded in the [validation history](validation-history-20261003.md). A fresh Steam launch loaded the plugin and all
 Harmony patches and detected NVDA without mod errors. Confirmation of the actual
 Start / Continue sequence was subsequently confirmed working by the user, who
 then entered gameplay. The temporary read-only probe has now been removed.
