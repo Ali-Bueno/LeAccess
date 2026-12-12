@@ -12,6 +12,11 @@ Read these first:
 - [reference/steam-port.md](reference/steam-port.md): the current game build, loader versions, interop generation and
   runtime limits.
 
+> **Shared accessibility playbook (optional):** the original author keeps a shared playbook for their accessibility mods
+> at `D:\code\modding projects`, outside this repository. It holds the master `PRINCIPLES.md` and a `reference/` library:
+> PRISM integration, audio navigation, UI specs and per-engine screen-reader transport. Read it if it exists on your
+> machine. Contributing doesn't require it; `PRINCIPLES.md` here is its copy of the ground rules.
+
 > **No agent memory:** never write to an agent's auto-memory or any other memory outside this repository. Record every
 > discovery, preference and decision in the repository's docs (`STATUS.md`, `reference/`) so every contributor and
 > tool sees them.
