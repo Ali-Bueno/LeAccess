@@ -351,27 +351,42 @@ If this mod is useful to you, you can support my work with a one-time tip on Ko-
 
 ## Building
 
-From the repository root, with the game closed:
+You need Windows, the [.NET SDK](https://dotnet.microsoft.com/download) (8 or newer; the plugin targets net6.0, and
+the tests also need the .NET 6 runtime) and a Last Epoch install.
+
+One-time setup:
+
+1. Install a LeAccess release into the game as described above. It includes BepInEx and the Tolk speech DLLs.
+2. Launch the game once, so BepInEx generates `BepInEx/interop/`. Do this again after every game update.
+3. From the repository root, run `./tools/setup.ps1`. It finds the game in your Steam libraries (or takes
+   `-GameDir "..."`), writes the gitignored `LeAccess.local.props` with that path, and copies Tolk into
+   `references/tolk/`.
+
+Then, with the game closed:
 
 ```powershell
 dotnet build LeAccess/LeAccess.csproj
 ```
 
 This deploys the plugin and its dependencies to `BepInEx/plugins/LeAccess/` and the `LeAccess.InteropRepair` preloader
-(which repairs a Unity 6.4 generated-type issue) to `BepInEx/patchers/LeAccess.InteropRepair/`. The default game folder
-is `D:\games\steam\steamapps\common\Last Epoch`; override it with `-p:GameDir="..."`. To compile without deploying (for
-example while the game is running), add `-p:SkipPluginDeployment=true`.
+(which repairs a Unity 6.4 generated-type issue) to `BepInEx/patchers/LeAccess.InteropRepair/`. To compile without
+deploying (for example while the game is running), add `-p:SkipPluginDeployment=true`. To build against a different
+install for one command, pass `-p:GameDir="..."`; a `GameDir` environment variable also works.
 
 ## Tests
 
 Standalone test projects under [tests/](tests/) cover state tracking, focus ownership, visibility, formatting,
-navigation geometry, localization and announcement order without the game:
+navigation geometry, localization and announcement order without the game. Run them all, or a subset by name:
 
 ```powershell
-dotnet run --project tests/LeAccess.ExplorationInput.Tests -p:SkipPluginDeployment=true
+./tools/run_tests.ps1
+./tools/run_tests.ps1 -Filter Exploration
 ```
 
-The [native hook audit](tests/LeAccess.PatchSafety.Tests/) needs the local game installation. Host tests prove the
+A single project runs with `dotnet run --project tests/LeAccess.ExplorationInput.Tests -p:SkipPluginDeployment=true`.
+
+The [native hook audit](tests/LeAccess.PatchSafety.Tests/) checks hooks against the installed game's interop, so it
+needs fresh interop for the current game version; skip it with `-SkipPatchSafety`. Host tests prove the
 tested logic, not what is heard in a running game. The optional Python map-extraction tools use UnityPy and Shapely
 with local game assets; see [map section data](reference/map-section-data.md).
 

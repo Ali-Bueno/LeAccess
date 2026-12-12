@@ -32,3 +32,6 @@ last epoch code/
 
 # References (external DLLs)
 references/
+
+# Per-machine build settings (written by tools/setup.ps1)
+LeAccess.local.props

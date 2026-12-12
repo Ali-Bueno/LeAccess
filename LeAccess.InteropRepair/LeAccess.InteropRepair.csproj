@@ -2,7 +2,6 @@
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <GameDir Condition="'$(GameDir)' == ''">D:\games\steam\steamapps\common\Last Epoch</GameDir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="BepInEx.Core">
@@ -14,6 +13,10 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+  <Target Name="CheckBuildPrerequisites" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GameDir)\BepInEx\core\BepInEx.Core.dll')"
+           Text="BepInEx not found in '$(GameDir)\BepInEx\core'. Run tools/setup.ps1, or pass -p:GameDir=&quot;path to Last Epoch&quot;. The game needs BepInEx installed (a LeAccess release includes it)." />
+  </Target>
   <Target Name="DeployRepair" AfterTargets="Build" Condition="'$(SkipPluginDeployment)' != 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\patchers\LeAccess.InteropRepair" />
   </Target>

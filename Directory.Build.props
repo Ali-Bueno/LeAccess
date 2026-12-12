@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Where the game lives. First match wins:
+      1. -p:GameDir="..." on the command line
+      2. a GameDir environment variable
+      3. LeAccess.local.props in the repository root (gitignored; tools/setup.ps1 writes it)
+      4. the default Steam library location below
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)LeAccess.local.props"
+          Condition="Exists('$(MSBuildThisFileDirectory)LeAccess.local.props')" />
+
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Last Epoch</GameDir>
+  </PropertyGroup>
+</Project>

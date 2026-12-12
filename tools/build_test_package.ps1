@@ -3,7 +3,8 @@ param(
     [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) ('LeAccess-Steam-1.5.1-prueba-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')),
     [string]$BepInExArchive = (Join-Path $env:TEMP 'LeAccess-steam-port-20261001/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'),
     [switch]$SkipBuild,
-    [string]$GameDir = 'D:\games\steam\steamapps\common\Last Epoch'
+    # Empty means Directory.Build.props decides (LeAccess.local.props or the Steam default).
+    [string]$GameDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,7 +71,9 @@ if ((Get-FileHash -LiteralPath $loaderArchive -Algorithm SHA256).Hash -ne $loade
 }
 
 if (-not $SkipBuild) {
-    & dotnet build (Join-Path $repo 'LeAccess/LeAccess.csproj') -c Debug '-p:SkipPluginDeployment=true' "-p:GameDir=$GameDir" -v:q
+    $buildArgs = @('build', (Join-Path $repo 'LeAccess/LeAccess.csproj'), '-c', 'Debug', '-p:SkipPluginDeployment=true', '-v:q')
+    if ($GameDir) { $buildArgs += "-p:GameDir=$GameDir" }
+    & dotnet @buildArgs
     if ($LASTEXITCODE -ne 0) { throw "Source build failed: $LASTEXITCODE" }
 }
 
