@@ -22,7 +22,18 @@ param([string]$GameDir = '')
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 
+$SteamAppId = 899770
+
 function Find-GameDir {
+    # Steam registers an uninstall entry per installed game with its folder.
+    foreach ($root in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+                      'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall') {
+        try {
+            $location = (Get-ItemProperty "$root\Steam App $SteamAppId" -Name InstallLocation -ErrorAction Stop).InstallLocation
+            if ($location -and (Test-Path -LiteralPath $location)) { return [IO.Path]::GetFullPath($location) }
+        } catch { }
+    }
+    # Fallback: walk the Steam libraries for the app manifest.
     $steam = $null
     try { $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction Stop).SteamPath } catch { }
     if (-not $steam) { $steam = "${env:ProgramFiles(x86)}\Steam" }
@@ -34,7 +45,10 @@ function Find-GameDir {
         }
     }
     foreach ($library in $libraries | Select-Object -Unique) {
-        $candidate = Join-Path $library 'steamapps\common\Last Epoch'
+        $manifest = Join-Path $library "steamapps\appmanifest_$SteamAppId.acf"
+        if (-not (Test-Path -LiteralPath $manifest)) { continue }
+        $installDir = (Select-String -LiteralPath $manifest -Pattern '"installdir"\s+"([^"]+)"').Matches[0].Groups[1].Value
+        $candidate = Join-Path $library "steamapps\common\$installDir"
         if (Test-Path -LiteralPath $candidate) { return [IO.Path]::GetFullPath($candidate) }
     }
     return $null
