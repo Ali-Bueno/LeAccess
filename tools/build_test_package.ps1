@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) ('LeAccess-Steam-1.5.1-prueba-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')),
-    [string]$BepInExArchive = (Join-Path $env:TEMP 'LeAccess-steam-port-20261001/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'),
+    # Default: references/bepinex/, downloaded and hash-checked on first use.
+    [string]$BepInExArchive = (Join-Path (Split-Path -Parent $PSScriptRoot) 'references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'),
     [switch]$SkipBuild,
     # Empty means Directory.Build.props decides (LeAccess.local.props or the Steam default).
     [string]$GameDir = ''
@@ -65,6 +66,19 @@ function Get-EntryHash($Entry) {
 if ([IO.Path]::GetExtension($output) -ine '.zip') { throw 'OutputPath must end with .zip.' }
 if ($output -ieq $loaderArchive) { throw 'OutputPath cannot overwrite the official loader archive.' }
 if (Test-Path -LiteralPath $output) { throw "Output already exists; choose a new path: $output" }
+$defaultLoaderArchive = [IO.Path]::GetFullPath((Join-Path $repo 'references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'))
+$loaderUrl = 'https://builds.bepinex.dev/projects/bepinex_be/788/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788%2B5b766a3.zip'
+if (-not (Test-Path -LiteralPath $loaderArchive -PathType Leaf) -and $loaderArchive -ieq $defaultLoaderArchive) {
+    Write-Host "Downloading the pinned BepInEx build to $loaderArchive"
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($loaderArchive)) | Out-Null
+    $partial = "$loaderArchive.partial"
+    Invoke-WebRequest -Uri $loaderUrl -OutFile $partial -UseBasicParsing
+    if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $loaderHash) {
+        Remove-Item -LiteralPath $partial
+        throw "Downloaded BepInEx archive does not match the pinned hash: $loaderUrl"
+    }
+    Move-Item -LiteralPath $partial -Destination $loaderArchive
+}
 if (-not (Test-Path -LiteralPath $loaderArchive -PathType Leaf)) { throw "Loader archive missing: $loaderArchive" }
 if ((Get-FileHash -LiteralPath $loaderArchive -Algorithm SHA256).Hash -ne $loaderHash) {
     throw 'Unexpected BepInEx archive hash. Use the official Unity.IL2CPP win-x64 6.0.0-be.788 ZIP.'

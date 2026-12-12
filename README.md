@@ -394,7 +394,9 @@ with local game assets; see [map section data](reference/map-section-data.md).
 
 `tools/build_test_package.ps1` builds the player ZIP from the pinned official BepInEx archive, the plugin, the repair
 preloader, the translations, the Spanish `Leeme-LeAccess.txt`, the licenses and a SHA-256 manifest. It contains no
-game files, saves or personal configuration. See [test packaging](reference/test-package.md).
+game files, saves or personal configuration. The BepInEx archive is downloaded into `references/bepinex/` on first use
+and checked against its pinned SHA-256. `tests/BuildTestPackage.Tests.ps1` checks the package after a build. See
+[test packaging](reference/test-package.md).
 
 ## Credits
 
