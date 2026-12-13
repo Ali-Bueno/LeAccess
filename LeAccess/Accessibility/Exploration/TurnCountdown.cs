@@ -12,7 +12,7 @@ internal sealed class TurnCountdown
     internal const int Sounds = 3;
     internal const int MaxBeeps = Sounds;
     internal const int DefaultBeeps = 3;
-    internal const int MinDistanceSteps = 1, DefaultDistanceSteps = 3, MaxDistanceSteps = 10;
+    internal const int MinDistanceSteps = 1, DefaultDistanceSteps = 9, MaxDistanceSteps = 30;
 
     private Vector3? _corner;
     // How many of this corner's beeps are spent: played, or passed before the corner was first seen.

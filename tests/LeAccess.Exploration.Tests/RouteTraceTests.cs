@@ -37,6 +37,7 @@ internal static class RouteTraceTests
         FloorChange();
         Unavailable();
         Repeat();
+        ShortJogs();
     }
 
     private static string Leg(string direction, int steps) =>
@@ -241,6 +242,36 @@ internal static class RouteTraceTests
             "under one step left on the route reads as one step, not no route");
         Check(RouteTrace.Answer(true, corners, At(0, -4), View, Text) == Leg("down", 6), "the steps left on the current stretch");
         Check(RouteTrace.Answer(true, corners, At(0, -9), View, Text) == Leg("right", 10), "at the corner, the next stretch");
+    }
+
+    // A current stretch under four steps folds into the next only when the straight line past it is clear.
+    private static void ShortJogs()
+    {
+        Check(TurnCountdown.DefaultDistanceSteps == 9 && TurnCountdown.MinDistanceSteps == 1 && TurnCountdown.MaxDistanceSteps == 30,
+            "the countdown starts 9 steps out, 1 to 30");
+        Vector3[] route = { At(0, 0), At(0, -3), At(5, -3), At(5, -12) };
+        var player = At(0, 0);
+        string jog = Leg("down", 3), next = Leg("right", 5);
+
+        var log = new List<string>();
+        var folding = new RouteTrace(log.Add, (_, _) => true);
+        Check(folding.Update("a", route, player, 0, View, Text) == next, "a clear line folds the short start stretch");
+        Check(log.Any(line => line.Contains("[Route trace] folded steps=3 reason=clear-line")), "the fold is logged");
+        Check(RouteTrace.Answer(true, route, player, View, Text, (_, _) => true) == next, "the answer folds too");
+
+        log = new List<string>();
+        var keeping = new RouteTrace(log.Add, (_, _) => false);
+        Check(keeping.Update("a", route, player, 0, View, Text) == jog, "a blocked line keeps and speaks the short jog");
+        Check(log.Any(line => line.Contains("kept-short") && line.Contains("reason=blocked")), "the kept jog is logged");
+        Check(RouteTrace.Answer(true, route, player, View, Text, (_, _) => false) == jog, "the answer keeps it too");
+        Check(RouteTrace.Answer(true, route, player, View, Text) == jog, "no line test never folds");
+
+        Vector3[] longer = { At(0, 0), At(0, -6), At(5, -6), At(5, -12) };
+        Check(new RouteTrace(null, (_, _) => true).Update("a", longer, player, 0, View, Text) == Leg("down", 6),
+            "a stretch of four steps or more is never folded");
+        var asked = new List<Vector3>();
+        new RouteTrace(null, (from, to) => { asked.Add(to); return true; }).Update("a", route, player, 0, View, Text);
+        Check(asked.Count == 1 && asked[0] == At(5, -3), "the line runs to the corner after the short stretch");
     }
 
     // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.

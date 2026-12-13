@@ -34,7 +34,7 @@ internal static class ExplorationBeacon
     private static ConfigEntry<int> _audioBuffer;
     private static ConfigEntry<bool> _traceBeacon;
     private static ConfigEntry<int> _traceLead, _countdownBeeps, _countdownDistance, _countdownVolume;
-    private static readonly RouteTrace Trace = new(line => Plugin.Log.LogInfo(line));
+    private static readonly RouteTrace Trace = new(line => Plugin.Log.LogInfo(line), ClearLine);
     private static readonly TurnCountdown Countdown = new();
     private static readonly ExplorationText TraceText = ModText.Format;
     private static IReadOnlyList<NVector3> _tracedPath;
@@ -359,6 +359,9 @@ internal static class ExplorationBeacon
         TurnCountdownAudio.Silence();
     }
 
+    // The same NavMesh line test the route straightening uses.
+    private static bool ClearLine(NVector3 from, NVector3 to) => ExploredMap.StraightClear(from, to, Walkability);
+
     private static IReadOnlyList<NVector3> Straighten(IReadOnlyList<NVector3> path)
     {
         try
@@ -397,7 +400,7 @@ internal static class ExplorationBeacon
             bool routed = State.LockedKey != null && State.Routed && path.Count > 0;
             var corners = routed ? Straighten(path) : null;
             var view = new TraceView(forward, right, stepLength, Walkability.LevelHeight, _traceLead?.Value ?? 0);
-            return RouteTrace.Answer(routed, corners, player, view, TraceText);
+            return RouteTrace.Answer(routed, corners, player, view, TraceText, ClearLine);
         }
         catch (Exception ex)
         {

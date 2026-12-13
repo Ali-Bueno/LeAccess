@@ -84,6 +84,22 @@ mod's NAudio output.
 - Resets. Turning the trace off, losing the route, a release or a new guidance, or turning the beeps to 0, forgets the
   corner. After that the next corner seen is new.
 
+## Short stretches (folding)
+
+After a reroute the trace sometimes spoke a tiny current stretch ("up 2 steps", "up and left 2 steps") and then the real
+one straight after. A current stretch under `ShortStretchSteps` (4) is now folded into the next: the next stretch is
+spoken instead. It folds only when the straight line from the player to the corner after the short stretch is clear on
+the NavMesh, the same `Clear` test the route straightening uses (`ExploredMap.StraightClear`, passed into `RouteTrace`
+as a delegate so the file stays game-free). When that line is blocked the short stretch is kept and spoken, because a
+short jog can be what gets you past a wall's end. The start stretch, the trace and `RouteTrace.Answer` (Circle and R2)
+share one decision, so all three agree. Logged as `[Route trace] folded steps=N reason=clear-line` and
+`[Route trace] kept-short steps=N reason=blocked`. A route's last stretch is never folded, as nothing follows it. The
+countdown still counts down to the held route's next corner, folded or not.
+
+Evidence, first live session: the countdown beeps fired at 2.9, 2.5 and 2.0 units before the corner, so the whole
+countdown spanned about a unit; `TraceCountdownDistance` now defaults to 9 steps (1 to 30). The tiny current stretches
+after reroutes were the folding case above.
+
 ## Settings (`[Exploration beacon]`)
 
 The trace's options, all in the beacon's config section and on the mod menu's beacon page. Beacon-mode tracing is off
@@ -94,7 +110,7 @@ by default, because it's an optional mode; R2 guidance always traces.
 | `TraceBeaconGuidance` | off | also trace guidance started with Cross (R2 guidance always traces) |
 | `TraceSpeechLead` | 0 steps | how far before a corner its stretch is spoken; 0 is at the corner |
 | `TraceCountdownBeeps` | 3 (0 to 3) | beeps before each corner; 0 turns the countdown off |
-| `TraceCountdownDistance` | 3 steps (1 to 10) | steps before the corner that the first beep plays |
+| `TraceCountdownDistance` | 9 steps (1 to 30) | steps before the corner that the first beep plays |
 | `TraceCountdownVolume` | 100 (0 to 200) | percent of the beeps' own volume |
 
 The countdown runs only while trace speech is active. Its volume and its output are its own: the beacon's `Volume` at 0
@@ -218,3 +234,6 @@ turn.
   Ratified 2026-12-13.
 - The repeat press answers with the trace only while the selected entry is the guidance target. Otherwise browsing
   the scanner during guidance would lose its repeat. Unratified.
+- Short stretches fold only when the line past them is clear, ratified 2026-12-13. A current stretch under four steps is
+  skipped in favour of the next when the straight NavMesh line from the player to the corner after it is clear, and
+  spoken when blocked, since some short jogs are what get you past a wall's end.

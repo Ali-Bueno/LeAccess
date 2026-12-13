@@ -22,9 +22,13 @@ internal sealed class RouteTrace
     internal const float ReachRadius = ExploredMap.DefaultCellSize;
     // A menu bound: past it the next stretch would be spoken long before its corner.
     internal const int MaxLeadSteps = 10;
+    // A current stretch shorter than this is a jog: folded into the next when the line past it is clear.
+    internal const int ShortStretchSteps = 4;
 
     private readonly List<Vector3> _corners = new();
     private readonly Action<string> _log;
+    // Whether the straight line between two points is clear on the NavMesh; null never folds.
+    private readonly Func<Vector3, Vector3, bool> _clear;
     private string _key, _spokenDirection, _cause;
     // The corner ending the first segment of the stretch last spoken (or passed over in silence): its identity.
     private Vector3? _spokenTurn;
@@ -33,7 +37,11 @@ internal sealed class RouteTrace
     private double? _mismatchSince;
     private bool _unavailableSaid, _waiting;
 
-    internal RouteTrace(Action<string> log = null) => _log = log;
+    internal RouteTrace(Action<string> log = null, Func<Vector3, Vector3, bool> clear = null)
+    {
+        _log = log;
+        _clear = clear;
+    }
 
     /// <summary>The guidance key the trace follows; null when idle.</summary>
     internal string Key => _key;
@@ -82,11 +90,11 @@ internal sealed class RouteTrace
     /// is reached.
     /// </summary>
     internal static string Answer(bool routed, IReadOnlyList<Vector3> corners, Vector3 player, TraceView view,
-        ExplorationText text)
+        ExplorationText text, Func<Vector3, Vector3, bool> clear = null)
     {
         if (!routed) return text("exploration.trace.no_route");
         if (corners == null) return text("exploration.trace.unavailable");
-        var scratch = new RouteTrace();
+        var scratch = new RouteTrace(null, clear);
         scratch._corners.AddRange(corners);
         // A lone corner is the destination: the stretch runs from the player to it.
         if (scratch._corners.Count == 1) scratch._corners.Insert(0, player);
@@ -195,6 +203,7 @@ internal sealed class RouteTrace
             _spokenTurn = due.Turn;
             return null;
         }
+        if (due.Note != null) Log(due.Note);
         string reason = _spokenDirection == null ? "start" : end == 2 ? "corner" : _cause;
         string where = Invariant($"turn={due.Turn.X:F1},{due.Turn.Z:F1}");
         if (_spokenDirection != null && due.Leg.Direction == _spokenDirection)
@@ -221,7 +230,7 @@ internal sealed class RouteTrace
         _spokenDirection = due.Leg.Direction;
     }
 
-    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn);
+    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn, string Note = null);
 
     // The stretch the player should be told now: the one walked, or the next once its corner is within the lead (or
     // already reached). Its turn is the corner ending its first segment; later segments in its direction join it.
@@ -235,7 +244,16 @@ internal sealed class RouteTrace
         var points = new List<Vector3>(_corners.Count - end + 2) { end == 1 ? player : _corners[end - 1] };
         for (int index = end; index < _corners.Count; index++) points.Add(_corners[index]);
         var legs = RouteLegs.From(points, view.Forward, view.Right);
-        return legs.Count == 0 ? null : new DueStretch(legs[0], _corners[end]);
+        if (legs.Count == 0) return null;
+        if (legs.Count < 2 || ExplorationCatalog.Steps(legs[0].Length, view.StepLength) >= ShortStretchSteps)
+            return new DueStretch(legs[0], _corners[end]);
+        // A short jog: it can be the way past a wall's end, so it is skipped only when the line past it is clear.
+        int following = RouteLegs.FirstLegEnd(points, view.Forward, view.Right) + 1;
+        if (following <= 0 || following >= points.Count) return new DueStretch(legs[0], _corners[end]);
+        int steps = ExplorationCatalog.Steps(legs[0].Length, view.StepLength);
+        if (_clear != null && _clear(player, points[following]))
+            return new DueStretch(legs[1], points[following], Invariant($"folded steps={steps} reason=clear-line"));
+        return new DueStretch(legs[0], _corners[end], Invariant($"kept-short steps={steps} reason=blocked"));
     }
 
     // How far the corner still lies ahead along its stretch: a player walking beside the straightened line, or
