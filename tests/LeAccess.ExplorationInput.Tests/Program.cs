@@ -82,12 +82,26 @@ Check(FaceButtonCommand.For(true, false, false, false, false) == ExplorationComm
 Check(FaceButtonCommand.For(false, false, true, false, false) == ExplorationCommand.Gold, "Triangle reads gold and points");
 Check(FaceButtonCommand.For(false, false, false, true, false) == ExplorationCommand.RepeatEntry, "Circle repeats the scanner entry");
 Check(FaceButtonCommand.For(false, true, false, false, false) == ExplorationCommand.Lock, "Cross locks the beacon");
-Check(FaceButtonCommand.For(false, false, false, false, true) == ExplorationCommand.RepeatStretch, "R2 repeats the route's current stretch");
+Check(FaceButtonCommand.For(false, false, false, false, true) == ExplorationCommand.TraceLock, "R2 guides by trace");
 Check(FaceButtonCommand.For(false, false, false, true, true) == ExplorationCommand.RepeatEntry, "Circle still repeats the scanner entry when R2 comes with it");
 Check(FaceButtonCommand.For(false, false, false, false, false) == ExplorationCommand.None, "no face button, no command");
 Check(FaceButtonCommand.For(true, true, true, true, true) == ExplorationCommand.Vitals &&
     FaceButtonCommand.For(false, true, true, true, true) == ExplorationCommand.Lock &&
     FaceButtonCommand.For(false, false, true, true, true) == ExplorationCommand.Gold, "several buttons in one frame resolve in a fixed order");
+
+// R2: the trace lock.
+const GuidanceMode B = GuidanceMode.Beacon, T = GuidanceMode.Trace;
+Check(TraceGuide.Decide(null, null, B) == TraceAction.Empty, "R2 with nothing selected and no lock is empty");
+Check(TraceGuide.Decide(null, "a", T) == TraceAction.Empty && TraceGuide.Decide(null, "a", B) == TraceAction.Empty, "R2 with nothing selected is empty even when locked");
+Check(TraceGuide.Decide("a", null, B) == TraceAction.Start, "R2 on an entry with no lock starts");
+Check(TraceGuide.Decide("a", "b", B) == TraceAction.Retarget && TraceGuide.Decide("a", "b", T) == TraceAction.Retarget, "R2 on another entry retargets in either mode");
+Check(TraceGuide.Decide("a", "a", B) == TraceAction.SwitchToTrace, "R2 on the beacon-mode lock switches to trace");
+Check(TraceGuide.Decide("a", "a", T) == TraceAction.Cancel, "R2 on the trace-mode lock cancels");
+// Circle: the stretch while trace speech is active, else the entry.
+Check(TraceGuide.Repeat(false, T, true) == RepeatChoice.Entry, "Circle without a lock repeats the entry");
+Check(TraceGuide.Repeat(true, T, false) == RepeatChoice.Stretch, "Circle in trace mode repeats the stretch");
+Check(TraceGuide.Repeat(true, B, true) == RepeatChoice.Stretch, "Circle in beacon mode with TraceBeaconGuidance repeats the stretch");
+Check(TraceGuide.Repeat(true, B, false) == RepeatChoice.Entry, "Circle in beacon mode without tracing repeats the entry");
 Check(ScannerGate.Controller(false, ExplorationCommand.EntryNext) == ExplorationCommand.None &&
     ScannerGate.Controller(true, ExplorationCommand.EntryNext) == ExplorationCommand.EntryNext, "the stick belongs to the scanner only while the modifier is held");
 

@@ -51,7 +51,7 @@ internal static class ExplorationInput
         _scanner = config.Bind("Exploration", "ControllerScanner", true,
             "Drive the exploration scanner with the controller right stick while Create is held during gameplay: up/down change category, left/right change entry. Without Create the right stick stays with the game (minion commands).");
         _modifierMenu = config.Bind("Exploration", "ModifierMenu", true,
-            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) for the exploration menu (right stick = scanner, Square = life, mana, level and experience, potions and effects, Triangle = gold, passive points, skills and zone, Cross = lock the beacon, Circle = repeat the selected scanner entry, R2 = repeat the beacon route's current stretch, R1 = next minion's life). The game button bindings are paused while it is held.");
+            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) for the exploration menu (right stick = scanner, Square = life, mana, level and experience, potions and effects, Triangle = gold, passive points, skills and zone, Cross = lock the beacon, Circle = repeat the selected scanner entry, R2 = guide to the selected scanner entry by route trace (again cancels), Circle also repeats the current stretch while tracing, R1 = next minion's life). The game button bindings are paused while it is held.");
         _leftStickOnOtherPads = config.Bind("Exploration", "LeftStickOnOtherPads", true,
             "On pads other than DualSense/DualShock 4, whose Back/View button opens the game's controller menu, L3 is the mod button instead of Create. The game's L3 overlay map is switched off on those pads during gameplay only; menus keep L3 (item comparison, forge).");
         _previousModifier = _active = false;
@@ -287,7 +287,7 @@ internal static class ExplorationInput
             if (Input.GetKeyDown(KeyCode.Keypad4)) return ExplorationCommand.EntryPrevious;
             if (Input.GetKeyDown(KeyCode.Keypad6)) return ExplorationCommand.EntryNext;
             if (Input.GetKeyDown(KeyCode.Keypad5)) return ExplorationCommand.RepeatEntry;
-            if (Input.GetKeyDown(KeyCode.Keypad0)) return ExplorationCommand.RepeatStretch;
+            if (Input.GetKeyDown(KeyCode.Keypad0)) return ExplorationCommand.TraceLock;
             if (Input.GetKeyDown(KeyCode.B)) return ExplorationCommand.Lock;
             if (Input.GetKeyDown(KeyCode.G)) return ExplorationCommand.Gold;
             if (Input.GetKeyDown(KeyCode.L)) return ExplorationCommand.Status;

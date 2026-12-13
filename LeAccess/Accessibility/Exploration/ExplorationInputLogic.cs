@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LeAccess.Accessibility.Exploration;
 
-internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, RepeatStretch, Minions }
+internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, TraceLock, Minions }
 
 // Pure stick logic: no Unity or Rewired types so it can be unit tested.
 internal static class StickFlick
@@ -27,12 +27,35 @@ internal static class StickFlick
 }
 
 // The mod button's chords: Square vitals, Cross lock, Triangle gold and points, Circle repeats the scanner entry,
-// R2 repeats the route's current stretch.
+// R2 guides to the selected scanner entry by trace (and cancels it again).
 internal static class FaceButtonCommand
 {
     internal static ExplorationCommand For(bool square, bool cross, bool triangle, bool circle, bool rightTrigger) =>
         square ? ExplorationCommand.Vitals : cross ? ExplorationCommand.Lock : triangle ? ExplorationCommand.Gold
-        : circle ? ExplorationCommand.RepeatEntry : rightTrigger ? ExplorationCommand.RepeatStretch : ExplorationCommand.None;
+        : circle ? ExplorationCommand.RepeatEntry : rightTrigger ? ExplorationCommand.TraceLock : ExplorationCommand.None;
+}
+
+// How a guidance lock speaks and sounds: the beacon's pings (Cross), or the route trace's speech and countdown (R2).
+internal enum GuidanceMode { Beacon, Trace }
+
+internal enum TraceAction { Start, Retarget, SwitchToTrace, Cancel, Empty }
+
+internal enum RepeatChoice { Entry, Stretch }
+
+// What R2 does, from the selected entry's key (null when none), the locked key (null when none) and the lock's mode.
+// Nothing selected is empty, as Circle says. The locked entry cancels in trace mode and switches to it from beacon mode.
+internal static class TraceGuide
+{
+    internal static TraceAction Decide(string selectedKey, string lockedKey, GuidanceMode mode)
+    {
+        if (selectedKey == null) return TraceAction.Empty;
+        if (selectedKey == lockedKey) return mode == GuidanceMode.Trace ? TraceAction.Cancel : TraceAction.SwitchToTrace;
+        return lockedKey == null ? TraceAction.Start : TraceAction.Retarget;
+    }
+
+    // Circle: while trace speech is active for the current guidance it speaks the current stretch, else the entry.
+    internal static RepeatChoice Repeat(bool locked, GuidanceMode mode, bool traceBeaconGuidance) =>
+        locked && (mode == GuidanceMode.Trace || traceBeaconGuidance) ? RepeatChoice.Stretch : RepeatChoice.Entry;
 }
 
 // PlayStation pads open the game's controller menu with the touchpad, leaving Create free; on other

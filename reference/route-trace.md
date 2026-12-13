@@ -9,6 +9,10 @@ through stereo panning, which tells a one-eared player almost nothing, and repea
 the beacon's `Volume` at 0, the trace and countdown are meant to be enough to navigate by. The trace moves nothing and
 is speech and sound only.
 
+Two ways to get it. R2 (mod button + R2, Ctrl+Numpad 0) is the trace lock: it locks the selected scanner entry in trace
+mode, where the trace speaks and counts down and the beacon's pings stay off whatever its `Volume`. Cross locks in
+beacon mode, where pings play as before and the trace runs only with `TraceBeaconGuidance` on.
+
 ## Routing
 
 The trace never plans a route itself. `BeaconState.Tick` plans a fresh route from the player every
@@ -31,7 +35,7 @@ when the direction the player should walk changes.
 
 | Event | Speech | Key |
 | --- | --- | --- |
-| Guidance starts with the trace on | current stretch: "left 12 steps" | `exploration.route_leg` |
+| Guidance starts with the trace on (R2 speaks it as its answer instead) | current stretch: "left 12 steps" | `exploration.route_leg` |
 | Reaching a corner (at the speech lead distance) | the next stretch: "up 8 steps" | `exploration.route_leg` |
 | Route changes and the current direction changes | the new current stretch | `exploration.route_leg` |
 | Route changes, same direction | nothing (logged) | |
@@ -45,8 +49,18 @@ Stretches under one step aren't spoken, and consecutive stretches in the same di
 already does. Trace speech queues and never interrupts, so combat speech takes priority. A missed stretch can be heard
 again with the repeat query. Every speech the trace deliberately skips writes a `[Route trace]` log line saying why.
 
-Repeat query: a chord of its own, mod button + R2 on the pad and Ctrl+Numpad 0 on the keyboard
-(`ExplorationCommand.RepeatStretch`); Circle and Ctrl+Numpad 5 keep repeating the selected scanner entry.
+Repeat query: Circle and Ctrl+Numpad 5 speak the current stretch with the steps left while trace speech is active for
+the guidance (trace mode, or beacon mode with `TraceBeaconGuidance` on), whatever the scanner has selected; otherwise
+they repeat the selected entry (`TraceGuide.Repeat`).
+
+R2 lock (`ExplorationCommand.TraceLock`, decided by `TraceGuide.Decide`): an entry that isn't locked is locked in trace
+mode (`ExplorationBeacon.Lock(..., GuidanceMode.Trace)`, the same router, ways, arrival, route loss and retargeting as
+Cross) and only its first stretch is spoken, not the "Guiding to" line; the entry locked in beacon mode switches to
+trace mode and speaks its current stretch; the entry locked in trace mode cancels ("Guidance cancelled"); nothing
+selected says `exploration.scanner.empty`; a refused lock says `exploration.trace.no_route`, logged with the reason.
+Cross is unchanged: the same entry cancels in either mode and another entry retargets in beacon mode. Mode changes log
+`[Route trace] mode=trace|beacon key=..`, and the first trace speech after an R2 start is dropped because R2 already
+said it (`suppressed reason=said-by-r2`).
 
 ## Countdown
 
@@ -72,18 +86,18 @@ mod's NAudio output.
 
 ## Settings (`[Exploration beacon]`)
 
-The trace's options, all in the beacon's config section and on the mod menu's beacon page. The trace is off by
-default, because it's an optional mode.
+The trace's options, all in the beacon's config section and on the mod menu's beacon page. Beacon-mode tracing is off
+by default, because it's an optional mode; R2 guidance always traces.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `RouteTrace` | off | speak the route stretch by stretch |
+| `TraceBeaconGuidance` | off | also trace guidance started with Cross (R2 guidance always traces) |
 | `TraceSpeechLead` | 0 steps | how far before a corner its stretch is spoken; 0 is at the corner |
 | `TraceCountdownBeeps` | 3 (0 to 3) | beeps before each corner; 0 turns the countdown off |
 | `TraceCountdownDistance` | 3 steps (1 to 10) | steps before the corner that the first beep plays |
 | `TraceCountdownVolume` | 100 (0 to 200) | percent of the beeps' own volume |
 
-The countdown runs only while `RouteTrace` is on. Its volume and its output are its own: the beacon's `Volume` at 0
+The countdown runs only while trace speech is active. Its volume and its output are its own: the beacon's `Volume` at 0
 leaves it audible. It is scaled by the master volume at the output like every mod sound, and the three sounds have
 glossary entries (`TurnFar`, `TurnNear`, `TurnHere`) with "Listen" previews on the beacon page, played at the
 countdown volume. The defaults are unratified until heard.
@@ -117,10 +131,10 @@ How it decides, in order:
 - A new guidance key (lock or retarget) starts over and speaks its current stretch. "Trace unavailable" is said the
   first time `Corners` throws or returns nothing in a guidance; later failures in that guidance stay silent.
 
-Repeat query: mod button + R2 or Ctrl+Numpad 0 answers with `RouteTrace.Answer` (called by
+Stretch query: Circle or Ctrl+Numpad 5 while tracing (and the R2 start) answer with `RouteTrace.Answer` (called by
 `ExplorationBeacon.StretchNow`), the due stretch with the steps left on it ("right 8 steps"), never fewer than one
 ("right 1 step"). It works whenever the
-beacon is locked with a route, with the trace on or off, and straightens the beacon's current path afresh (one
+beacon is locked with a route, and straightens the beacon's current path afresh (one
 `ExploredMap.Corners` call) instead of using the trace's held corners. With no lock or no route it says
 `exploration.trace.no_route` (also when the route has no direction to give at all, such as a lone corner under the player); if straightening fails, `exploration.trace.unavailable`. It interrupts, being a direct
 query. While the mod button is held the game's R2 binding is switched off (it is ability 5), the trigger's own
@@ -128,9 +142,9 @@ Rewired element included, because a trigger is an axis element and the button su
 (`ExplorationInput.RightTriggerElement`). Not yet confirmed in game: that the template's R2 resolves to the pad
 element and that the ability stays quiet.
 
-Settings: `RouteTrace` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
-menu's beacon page, keys `menu.option.beacon_route_trace` and `menu.option.beacon_trace_lead`. The beacon's `Volume`
-doesn't affect the trace. The countdown's keys are `menu.option.beacon_trace_beeps`, `beacon_trace_distance` and
+Settings: `TraceBeaconGuidance` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
+menu's beacon page, keys `menu.option.beacon_trace_guidance` and `menu.option.beacon_trace_lead`. The beacon's `Volume`
+doesn't affect the trace; in trace mode pings are off whatever it is. The countdown's keys are `menu.option.beacon_trace_beeps`, `beacon_trace_distance` and
 `beacon_trace_volume`, with `menu.value.beeps_off` for 0 beeps and `sound.TurnFar`, `sound.TurnNear` and
 `sound.TurnHere`.
 
@@ -197,6 +211,9 @@ turn.
   quiet. A true turn always changes direction. Unratified.
 - The countdown has its own volume and output, because the beacon's `Volume` at 0 is the setup the trace is meant for.
   The beep distances are spaced between the reach radius and `TraceCountdownDistance` steps. Unratified.
+- R2 starts trace-mode guidance, ratified 2026-12-13: it is the trace lock, working like Cross (the same entry cancels),
+  with Circle repeating the current stretch while tracing. `RouteTrace` became `TraceBeaconGuidance`; unreleased, so no
+  migration.
 - The repeat query never says "no route" when a route exists; under one step left it reads as one step.
   Ratified 2026-12-13.
 - The repeat press answers with the trace only while the selected entry is the guidance target. Otherwise browsing
