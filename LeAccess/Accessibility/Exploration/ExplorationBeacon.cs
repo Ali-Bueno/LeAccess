@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using BepInEx.Configuration;
 using LeAccess.Accessibility.MapSections;
@@ -25,9 +26,18 @@ internal static class ExplorationBeacon
     private const int MaximumAudioBufferMilliseconds = 300;
     private const float MinimumExploreRadius = 4f;
     private const float MaximumExploreRadius = 30f;
+    // Straightening timings logged for the first calls, then whenever one is slower than any before.
+    private const int TimedCornerCalls = 10;
     private static ConfigEntry<int> _volume;
     private static ConfigEntry<float> _exploreRadius;
     private static ConfigEntry<int> _audioBuffer;
+    private static ConfigEntry<bool> _routeTrace;
+    private static ConfigEntry<int> _traceLead;
+    private static readonly RouteTrace Trace = new(line => Plugin.Log.LogInfo(line));
+    private static readonly ExplorationText TraceText = ModText.Format;
+    private static IReadOnlyList<NVector3> _tracedPath;
+    private static int _cornerCalls;
+    private static double _slowestCorners;
     private static readonly NavMeshWalkability Walkability = new();
     private static readonly VisitedRoomSeed RoomSeed = new();
     private static readonly ExploredMemory Memory = new(() => new ExploredMap(ExploredMap.DefaultCellSize, Walkability.LevelHeight));
@@ -59,6 +69,11 @@ internal static class ExplorationBeacon
         _audioBuffer = config.Bind(ConfigSection, "AudioBufferMilliseconds", DefaultAudioBufferMilliseconds,
             new ConfigDescription("Audio buffer duration. Larger values give playback more tolerance for scheduling delays. Restart the game after changing this.",
                 new AcceptableValueRange<int>(MinimumAudioBufferMilliseconds, MaximumAudioBufferMilliseconds)));
+        _routeTrace = config.Bind(ConfigSection, "RouteTrace", false,
+            "Speak the beacon's route one stretch at a time as you walk it: a direction and steps each time the way to walk changes. With Volume at 0 the trace guides on its own.");
+        _traceLead = config.Bind(ConfigSection, "TraceSpeechLead", 0, new ConfigDescription(
+            "How many steps before a corner the route trace speaks the next stretch; 0 speaks it at the corner.",
+            new AcceptableValueRange<int>(0, RouteTrace.MaxLeadSteps)));
         TownExplored.Initialize(config, ConfigSection);
         Plugin.Log.LogInfo("Exploration beacon configured (routes through explored NavMesh ground)");
     }
@@ -232,6 +247,7 @@ internal static class ExplorationBeacon
                 return ModText.Format("exploration.beacon.target_lost", name);
         }
         if (_last.Ping) BeaconAudio.QueuePing(_last.Pan, _last.Ahead);
+        UpdateTrace(now, world, player, forward, right);
         LogWay();
         return _last.News switch
         {
@@ -239,6 +255,83 @@ internal static class ExplorationBeacon
             BeaconNews.DeadEnd => ModText.Format("exploration.beacon.dead_end", _last.Way.Name),
             _ => null
         };
+    }
+
+    // The trace reads the beacon's own route, straightened afresh only when the beacon has re-planned it.
+    private static void UpdateTrace(double now, MapSectionWorldSnapshot world, NVector3 player, NVector3 forward, NVector3 right)
+    {
+        string key = State.LockedKey;
+        if (!_routeTrace.Value)
+        {
+            Trace.End("trace off");
+            _tracedPath = null;
+            return;
+        }
+        var path = State.Path;
+        if (!State.Routed || path.Count == 0)
+        {
+            Trace.Waiting(key);
+            return;
+        }
+        IReadOnlyList<NVector3> fresh = null;
+        if (!ReferenceEquals(path, _tracedPath) || Trace.Key != key)
+        {
+            _tracedPath = path;
+            fresh = Straighten(path);
+            if (fresh == null)
+            {
+                SpeakTrace(Trace.Unavailable(key, TraceText));
+                return;
+            }
+        }
+        float step = world.BodyRadius > 0 ? (float)world.BodyRadius * 2 : 1f;
+        var view = new TraceView(forward, right, step, Walkability.LevelHeight, _traceLead.Value);
+        SpeakTrace(Trace.Update(key, fresh, player, now, view, TraceText));
+    }
+
+    private static IReadOnlyList<NVector3> Straighten(IReadOnlyList<NVector3> path)
+    {
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            var corners = _map?.Corners(path, Walkability);
+            watch.Stop();
+            double milliseconds = watch.Elapsed.TotalMilliseconds;
+            _cornerCalls++;
+            if (_cornerCalls <= TimedCornerCalls || milliseconds > _slowestCorners)
+                Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
+                    $"[Route trace] corners call={_cornerCalls} ms={milliseconds:F3} slowest_before={_slowestCorners:F3} points={path.Count} corners={corners?.Count ?? 0}"));
+            _slowestCorners = Math.Max(_slowestCorners, milliseconds);
+            return corners;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"[Route trace] straightening failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    // Trace speech queues behind whatever is being read and never cuts it.
+    private static void SpeakTrace(string text)
+    {
+        if (text != null && !ScreenReader.TrySpeak(text, interrupt: false))
+            Plugin.Log.LogInfo($"[Route trace] speech not accepted text={text}");
+    }
+
+    /// <summary>The trace's answer to the repeat press for the guidance target: the stretch to walk and its steps left.</summary>
+    internal static string TraceRepeat(string key, NVector3 player, NVector3 forward, NVector3 right, float stepLength)
+    {
+        if (_routeTrace?.Value != true || key == null || key != State.LockedKey || key != Trace.Key) return null;
+        try
+        {
+            return Trace.Repeat(player, new TraceView(forward, right, stepLength, Walkability.LevelHeight, _traceLead.Value),
+                TraceText);
+        }
+        catch (Exception ex)
+        {
+            ReportFailure(ex);
+            return null;
+        }
     }
 
     private static void LogWay()
@@ -397,8 +490,12 @@ internal static class ExplorationBeacon
         return ModText.Get("exploration.beacon.cancelled");
     }
 
-    private static void Released(string reason, string name) =>
+    private static void Released(string reason, string name)
+    {
         Plugin.Log.LogInfo($"[Exploration beacon] released reason={reason} name={name}");
+        Trace.End(reason);
+        _tracedPath = null;
+    }
 
     private static void LogStatus() => Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
         $"[Exploration beacon] status name={State.Target.Name} routed={(State.Routed ? 1 : 0)} route={State.RouteLength:F1} way={State.Way?.Opening.Name ?? "none"} " +
@@ -431,6 +528,10 @@ internal static class ExplorationBeacon
     {
         BeaconAudio.Cleanup();
         State.Release();
+        Trace.End("cleanup");
+        _tracedPath = null;
+        _cornerCalls = 0;
+        _slowestCorners = 0;
         Memory.Clear();
         Walkability.Reset();
         TownExplored.Cleanup();
@@ -448,5 +549,7 @@ internal static class ExplorationBeacon
         _volume = null;
         _exploreRadius = null;
         _audioBuffer = null;
+        _routeTrace = null;
+        _traceLead = null;
     }
 }

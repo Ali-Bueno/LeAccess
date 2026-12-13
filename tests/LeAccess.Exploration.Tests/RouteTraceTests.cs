@@ -1,0 +1,260 @@
+using System.Numerics;
+using LeAccess.Accessibility.Exploration;
+using static MapTests;
+using static Program;
+
+// The route trace: the beacon's route spoken one stretch at a time (reference/route-trace.md).
+internal static class RouteTraceTests
+{
+    private const float Step = 1f;
+    private const float Level = 2f;
+    private static readonly Vector3 Forward = new(0, 0, 1), Right = new(1, 0, 0);
+    private static readonly TraceView View = new(Forward, Right, Step, Level, 0);
+
+    // The test's own templates: expected speech is composed from them, never from the shipped catalogs.
+    private static readonly Dictionary<string, string> Words = new()
+    {
+        ["exploration.steps_one"] = "<1 step>", ["exploration.steps_many"] = "<{0} steps>",
+        ["exploration.route_leg"] = "[{0} {1}]",
+        ["exploration.route_leg_up"] = "{0} <climbing>", ["exploration.route_leg_down"] = "{0} <descending>",
+        ["exploration.trace.unavailable"] = "<trace unavailable>",
+        ["guidance.direction.up"] = "<up>", ["guidance.direction.up_right"] = "<up-right>",
+        ["guidance.direction.right"] = "<right>", ["guidance.direction.down_right"] = "<down-right>",
+        ["guidance.direction.down"] = "<down>", ["guidance.direction.down_left"] = "<down-left>",
+        ["guidance.direction.left"] = "<left>", ["guidance.direction.up_left"] = "<up-left>",
+    };
+    private static readonly ExplorationText Text = (key, arguments) => string.Format(Words[key], arguments);
+
+    internal static void Run()
+    {
+        WalkTheU();
+        JoinedStretches();
+        SameDirectionReplan();
+        NewDirectionMidLeg();
+        CornerJitter();
+        TargetSwitch();
+        SpeechLead();
+        FloorChange();
+        Unavailable();
+        Repeat();
+    }
+
+    private static string Leg(string direction, int steps) =>
+        Text("exploration.route_leg", Text($"guidance.direction.{direction}"),
+            steps == 1 ? Text("exploration.steps_one") : Text("exploration.steps_many", steps));
+
+    private static Vector3 At(float x, float z) => new(x, 0, z);
+
+    // Burning Forest, Grael (RouteTests.Detour): the exit's route runs down, right and up. Walked with the beacon
+    // re-planning from the player as it does in game, each stretch is spoken once, in order, and nothing else.
+    private static void WalkTheU()
+    {
+        static char Tile(int x, int z) => x >= 3 && x <= 6 && z >= 2 && z <= 25 || x >= 3 && x <= 36 && z >= 2 && z <= 5 ||
+            x >= 33 && x <= 36 && z >= 2 && z <= 25 ? '.' : '#';
+        var grid = new FakeGrid(Rows(40, 30, Tile));
+        var map = new ExploredMap { ExploreRadius = 8f };
+        Vector3[] walk = { At(5, 23), At(5, 4), At(35, 4), At(35, 23) };
+        for (int index = 1; index < walk.Length; index++) Walk(map, grid, walk[index - 1], walk[index]);
+        var target = new ExplorationTarget("exit", "Exit", walk[^1], 1.5f);
+        var router = Router(map, grid);
+        var state = new BeaconState();
+        Check(state.Lock(target, walk[0], 0, router) == BeaconLock.Locked, "locked on the exit");
+
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        var spoken = new List<string>();
+        IReadOnlyList<Vector3> traced = null;
+        double now = 0;
+        var player = walk[0];
+        // 6 units a second, ticked every 50 ms as the beacon's poll is.
+        for (int leg = 1; leg < walk.Length; leg++)
+        {
+            var from = walk[leg - 1];
+            int moves = (int)MathF.Ceiling(Vector3.Distance(from, walk[leg]) / 0.3f);
+            for (int move = 1; move <= moves; move++)
+            {
+                now += 0.05;
+                player = Vector3.Lerp(from, walk[leg], (float)move / moves);
+                var update = state.Tick(player, target, Forward, Right, now, router);
+                if (update.Release != BeaconRelease.None) break;
+                IReadOnlyList<Vector3> fresh = null;
+                if (!ReferenceEquals(state.Path, traced)) fresh = map.Corners(traced = state.Path, grid);
+                if (trace.Update(state.LockedKey, fresh, player, now, View, Text) is { } said) spoken.Add(said);
+            }
+        }
+        string heard = string.Join(" | ", spoken);
+        Check(spoken.Count == 3 && spoken[0].StartsWith("[<down>") && spoken[1].StartsWith("[<right>") &&
+            spoken[2].StartsWith("[<up>"), $"the U is spoken down, right, up, once each ({heard})");
+        // The corridor is 30 long; straightening cuts its corners by up to a cell at each end.
+        Check(Enumerable.Range(26, 5).Any(steps => spoken[1] == Leg("right", steps)),
+            $"the middle stretch is spoken whole at its corner ({spoken[1]})");
+        Check(log.Count(line => line.Contains("spoke reason=")) == 3, "each spoken stretch is logged");
+        Check(log.Any(line => line.Contains("reason=start")) && log.Count(line => line.Contains("spoke reason=corner")) == 2,
+            $"the first is the start, the others corners ({string.Join(" / ", log.Where(line => line.Contains("spoke")))})");
+    }
+
+    // Two stretches in one direction are one: the corner between them says nothing.
+    private static void JoinedStretches()
+    {
+        var trace = new RouteTrace();
+        Vector3[] route = { At(0, 0), At(0, -5), At(0.5f, -10), At(10, -10) };
+        Check(trace.Update("a", route, route[0], 0, View, Text) == Leg("down", 10), "joined stretches are spoken as one");
+        var spoken = new List<string>();
+        Follow(trace, "a", At(0, 0), At(0, -10), route.Skip(1).ToArray(), 0, spoken);
+        Check(spoken.Count == 1 && spoken[0] == Leg("right", 10), $"only the real turn is spoken ({string.Join(" | ", spoken)})");
+    }
+
+    // The route changes ahead but the player keeps walking the same way: nothing is said, and the reason is logged.
+    private static void SameDirectionReplan()
+    {
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        Check(trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text) == Leg("down", 10),
+            "guidance starts with the current stretch");
+        var spoken = new List<string>();
+        for (int plan = 1; plan <= 4; plan++)
+        {
+            var player = At(0, -plan);
+            if (trace.Update("a", new[] { player, At(0, -14), At(-10, -14) }, player, plan * 0.4, View, Text) is { } said)
+                spoken.Add(said);
+        }
+        Check(spoken.Count == 0, $"a same-direction re-plan stays silent ({string.Join(" | ", spoken)})");
+        Check(log.Any(line => line.Contains("suppressed reason=same-direction") && line.Contains("cause=reroute")),
+            "the silent re-plan is logged");
+        Follow(trace, "a", At(0, -4), At(0, -14), new[] { At(0, -14), At(-10, -14) }, 1.6, spoken);
+        Check(spoken.Count == 1 && spoken[0] == Leg("left", 10), $"the changed route's turn is spoken ({string.Join(" | ", spoken)})");
+    }
+
+    // Mid-stretch the route turns another way: after the grace period the new stretch is spoken, once.
+    private static void NewDirectionMidLeg()
+    {
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text);
+        var spoken = new List<(double Time, string Said)>();
+        var player = At(0, -3);
+        for (int plan = 1; plan <= 8; plan++)
+        {
+            double now = plan * 0.4;
+            if (trace.Update("a", new[] { player, At(8, -3), At(8, -20) }, player, now, View, Text) is { } said)
+                spoken.Add((now, said));
+        }
+        Check(spoken.Count == 1 && spoken[0].Said == Leg("right", 8), $"the new direction is spoken once ({string.Join(" | ", spoken)})");
+        Check(spoken[0].Time - 0.4 >= RouteTrace.MismatchGraceSeconds - 1e-6, $"after the grace period ({spoken[0].Time})");
+        Check(log.Any(line => line.Contains("held reason=mismatch")) && log.Any(line => line.Contains("spoke reason=reroute")),
+            "the hold and the reroute are logged");
+    }
+
+    // Grid noise moves corners by up to a cell, and one plan may differ entirely: nothing is said.
+    private static void CornerJitter()
+    {
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text);
+        Vector3[] jitter = { At(0.9f, -10.8f), At(-1, -9.2f), At(2, -12), At(-2, -8), At(0.4f, -9.6f) };
+        var spoken = new List<string>();
+        double now = 0;
+        foreach (var corner in jitter)
+        {
+            now += 0.4;
+            var player = At(0.3f * (float)Math.Sin(now * 7), -(float)now);
+            if (trace.Update("a", new[] { player, corner, corner + At(10, 0.5f) }, player, now, View, Text) is { } said)
+                spoken.Add(said);
+            // Between plans the player drifts across a sector boundary of the stretch walked.
+            if (trace.Update("a", null, player + At(1.2f, 0), now + 0.2, View, Text) is { } drifted) spoken.Add(drifted);
+        }
+        // One plan sends the route the other way, the next returns to it.
+        now += 0.4;
+        if (trace.Update("a", new[] { At(0, -2), At(-8, -2), At(-8, -20) }, At(0, -2), now, View, Text) is { } stray) spoken.Add(stray);
+        now += 0.4;
+        if (trace.Update("a", new[] { At(0, -2), At(0, -10), At(10, -10) }, At(0, -2), now, View, Text) is { } back) spoken.Add(back);
+        Check(spoken.Count == 0, $"sub-cell jitter and a one-plan stray stay silent ({string.Join(" | ", spoken)})");
+        Check(log.Any(line => line.Contains("suppressed reason=mismatch-cleared")), "the cleared mismatch is logged");
+    }
+
+    // Retargeting mid-route is new guidance: its current stretch is spoken even in the same direction, once.
+    private static void TargetSwitch()
+    {
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text);
+        var player = At(0, -3);
+        var spoken = new List<string>();
+        for (int plan = 1; plan <= 4; plan++)
+            if (trace.Update("b", new[] { player, At(0, -9), At(-6, -9) }, player, 1 + plan * 0.4, View, Text) is { } said)
+                spoken.Add(said);
+        Check(spoken.Count == 1 && spoken[0] == Leg("down", 6), $"the new target's stretch is spoken once ({string.Join(" | ", spoken)})");
+        Check(log.Any(line => line.Contains("ended reason=new-guidance key=a")), "the old guidance's end is logged");
+        Follow(trace, "b", player, At(0, -9), new[] { At(0, -9), At(-6, -9) }, 3, spoken);
+        Check(spoken.Count == 2 && spoken[1] == Leg("left", 6), $"the new route's turn follows ({string.Join(" | ", spoken)})");
+    }
+
+    // A lead speaks the next stretch that many steps early; stepping back from the corner does not speak it again.
+    private static void SpeechLead()
+    {
+        var trace = new RouteTrace();
+        var view = View with { LeadSteps = 3 };
+        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, view, Text);
+        Check(trace.Update("a", null, At(0, -6.5f), 0.1, view, Text) == null, "not yet 3 steps from the corner");
+        Check(trace.Update("a", null, At(0, -7), 0.2, view, Text) == Leg("right", 10), "spoken 3 steps before the corner");
+        Check(trace.Update("a", null, At(0, -5), 0.3, view, Text) == null, "stepping back says nothing");
+        Check(trace.Update("a", new[] { At(1, -10), At(10, -10) }, At(1, -10), 0.4, view, Text) == null,
+            "past the corner the stretch is already spoken");
+    }
+
+    // A stretch that climbs a floor says so.
+    private static void FloorChange()
+    {
+        var trace = new RouteTrace();
+        trace.Update("a", new[] { At(0, 0), At(0, -10), new Vector3(10, 3, -10) }, At(0, 0), 0, View, Text);
+        Check(trace.Update("a", null, At(0, -9), 0.1, View, Text) == Text("exploration.route_leg_up", Leg("right", 10)),
+            "the climbing stretch is spoken with the floor change");
+    }
+
+    // A straightening failure is said once per guidance.
+    private static void Unavailable()
+    {
+        var trace = new RouteTrace();
+        string said = Text("exploration.trace.unavailable");
+        Check(trace.Unavailable("a", Text) == said && trace.Unavailable("a", Text) == null, "unavailable is said once");
+        Check(trace.Update("a", new[] { At(0, 0), At(0, -10) }, At(0, 0), 1, View, Text) == Leg("down", 10),
+            "a later straightening still speaks");
+        Check(trace.Unavailable("b", Text) == said, "a new guidance can say it again");
+        trace.End("arrived");
+        Check(trace.Key == null && trace.Update(null, null, At(0, 0), 2, View, Text) == null, "ended guidance is silent");
+    }
+
+    // The repeat press: the stretch walked with the steps left on it.
+    private static void Repeat()
+    {
+        var trace = new RouteTrace();
+        Check(trace.Repeat(At(0, 0), View, Text) == null, "nothing to repeat before guidance");
+        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text);
+        Check(trace.Repeat(At(0, -4), View, Text) == Leg("down", 6), "the steps left on the current stretch");
+        trace.Update("a", null, At(0, -9), 0.1, View, Text);
+        Check(trace.Repeat(At(0, -9), View, Text) == Leg("right", 10), "at the corner, the next stretch");
+    }
+
+    // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.
+    private static void Follow(RouteTrace trace, string key, Vector3 from, Vector3 to, Vector3[] ahead, double start,
+        List<string> spoken)
+    {
+        int moves = (int)MathF.Ceiling(Vector3.Distance(from, to) / 0.3f);
+        double now = start, plan = start;
+        var left = ahead.ToList();
+        for (int move = 1; move <= moves; move++)
+        {
+            now += 0.05;
+            var player = Vector3.Lerp(from, to, (float)move / moves);
+            // The beacon's straightening folds a corner within a cell of the player into the next stretch.
+            while (left.Count > 1 && ExploredMap.Horizontal(left[0], player) < ExploredMap.DefaultCellSize) left.RemoveAt(0);
+            Vector3[] fresh = null;
+            if (now - plan >= 0.4)
+            {
+                plan = now;
+                fresh = left.Prepend(player).ToArray();
+            }
+            if (trace.Update(key, fresh, player, now, View, Text) is { } said) spoken.Add(said);
+        }
+    }
+}

@@ -163,18 +163,30 @@ internal static class ExplorationAccessibility
             ExplorationCommand.CategoryNext => Catalog.StepCategory(1, Entries, player, forward, right, step, text),
             ExplorationCommand.EntryPrevious => Catalog.StepEntry(-1, Entries, player, forward, right, step, text),
             ExplorationCommand.EntryNext => Catalog.StepEntry(1, Entries, player, forward, right, step, text),
-            ExplorationCommand.RepeatEntry => Catalog.RepeatSelected(Entries, player, forward, right, step, text),
+            ExplorationCommand.RepeatEntry => RepeatTrace(player, forward, right, step) ??
+                Catalog.RepeatSelected(Entries, player, forward, right, step, text),
             _ => Lock()
         };
         Speak(sentence, interrupt: true);
     }
 
+    // The entry Cross would lock: a way entry stands for the target it leads toward.
+    private static ExplorationEntry? LockEntry(out string way)
+    {
+        var selected = Catalog.Selected(Entries);
+        way = selected is { } chosen ? ExplorationCatalog.OpeningKey(chosen) : null;
+        return way != null ? Catalog.WaysTarget : selected;
+    }
+
+    // With the route trace on, repeating the guidance target answers with the stretch to walk and its steps left.
+    private static string RepeatTrace(System.Numerics.Vector3 player, System.Numerics.Vector3 forward,
+        System.Numerics.Vector3 right, float step) =>
+        LockEntry(out _) is { } entry ? ExplorationBeacon.TraceRepeat(entry.Key, player, forward, right, step) : null;
+
     // A way entry locks the target it leads toward, starting by that way.
     private static string Lock()
     {
-        var selected = Catalog.Selected(Entries);
-        string way = selected is { } chosen ? ExplorationCatalog.OpeningKey(chosen) : null;
-        var entry = way != null ? Catalog.WaysTarget : selected;
+        var entry = LockEntry(out string way);
         if (entry is not { } target)
             return ModText.Get(ExplorationInput.LeftStickIsModifier ? "exploration.scanner.no_selection_l3" : "exploration.scanner.no_selection");
         _lastTarget = ExplorationTarget.From(target);
