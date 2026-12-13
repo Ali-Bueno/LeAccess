@@ -38,6 +38,8 @@ internal static class RouteTraceTests
         Unavailable();
         Repeat();
         ShortJogs();
+        FoldedCountdown();
+        RerouteJog();
     }
 
     private static string Leg(string direction, int steps) =>
@@ -272,6 +274,42 @@ internal static class RouteTraceTests
         var asked = new List<Vector3>();
         new RouteTrace(null, (from, to) => { asked.Add(to); return true; }).Update("a", route, player, 0, View, Text);
         Check(asked.Count == 1 && asked[0] == At(5, -3), "the line runs to the corner after the short stretch");
+    }
+
+    // The countdown follows the fold: no beeps for the skipped corner, the turn is the spoken stretch's end.
+    private static void FoldedCountdown()
+    {
+        Vector3[] route = { At(0, 0), At(0, -3), At(5, -3), At(5, -12) };
+        var player = At(0, 0);
+        var folding = new RouteTrace(null, (_, _) => true);
+        folding.Update("a", route, player, 0, View, Text);
+        Check(folding.TryNextTurn(player, out var corner, out float ahead) && corner == At(5, -3) && Math.Abs(ahead - 5) < 1e-3,
+            "a folded jog counts down to the corner ending the spoken stretch");
+        var keeping = new RouteTrace(null, (_, _) => false);
+        keeping.Update("a", route, player, 0, View, Text);
+        Check(keeping.TryNextTurn(player, out corner, out ahead) && corner == At(0, -3) && Math.Abs(ahead - 3) < 1e-3,
+            "a kept short stretch keeps its countdown");
+    }
+
+    // Burning Forest reroutes: off the held route, the jog's end is 2 steps away yet beyond the reach radius. With a
+    // clear line the jog folds and the speech is the stretch after it; blocked, the jog is spoken.
+    private static void RerouteJog()
+    {
+        Vector3[] held = { At(0, 0), At(0, 20), At(8, 20) };
+        Vector3[] fresh = { At(3, -1), At(3, -3.4f), At(19, -3.4f), At(19, -9) };
+        foreach (bool clear in new[] { true, false })
+        {
+            var trace = new RouteTrace(null, (_, _) => clear);
+            var spoken = new List<string>();
+            if (trace.Update("a", held, At(0, 0), 0, View, Text) is { } first) spoken.Add(first);
+            var player = At(3, -1);
+            for (int tick = 1; tick <= 12; tick++)
+                if (trace.Update("a", fresh, player, tick * BeaconState.RouteRefreshSeconds, View, Text) is { } said) spoken.Add(said);
+            string expected = clear ? Leg("right", 16) : Leg("down", 2);
+            Check(spoken.Count == 2 && spoken[1] == expected, $"a rerouted 2-step jog is {(clear ? "folded" : "kept when blocked")}");
+            if (clear)
+                Check(trace.TryNextTurn(player, out var corner, out _) && corner == At(19, -3.4f), "the reroute's countdown skips the jog");
+        }
     }
 
     // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.

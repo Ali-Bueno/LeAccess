@@ -94,7 +94,12 @@ as a delegate so the file stays game-free). When that line is blocked the short 
 short jog can be what gets you past a wall's end. The start stretch, the trace and `RouteTrace.Answer` (Circle and R2)
 share one decision, so all three agree. Logged as `[Route trace] folded steps=N reason=clear-line` and
 `[Route trace] kept-short steps=N reason=blocked`. A route's last stretch is never folded, as nothing follows it. The
-countdown still counts down to the held route's next corner, folded or not.
+countdown follows the fold: a folded jog's corner gets no beeps, and the count runs to the end of the stretch that is
+actually spoken. A kept (blocked) short stretch keeps its countdown. Reroutes are covered: the player is off the held
+route, so the jog's end can lie more than the reach radius away although the jog is 2 steps, and the same decision
+folds it when the line is clear (test `RerouteJog`). The earlier log predates folding, so it shows the unfolded
+behaviour (`reroute text=up 2 steps` then `corner text=up and right 16 steps`); check for `folded` lines after the next
+live session.
 
 Evidence, first live session: the countdown beeps fired at 2.9, 2.5 and 2.0 units before the corner, so the whole
 countdown spanned about a unit; `TraceCountdownDistance` now defaults to 9 steps (1 to 30). The tiny current stretches

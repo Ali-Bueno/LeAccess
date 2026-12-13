@@ -36,6 +36,8 @@ internal sealed class RouteTrace
     private Vector3? _reached;
     private double? _mismatchSince;
     private bool _unavailableSaid, _waiting;
+    // Where in _corners the countdown's turn lies when the stretch now due folded a short one away; -1 otherwise.
+    private int _foldedTurn = -1;
 
     internal RouteTrace(Action<string> log = null, Func<Vector3, Vector3, bool> clear = null)
     {
@@ -113,8 +115,10 @@ internal sealed class RouteTrace
         corner = default;
         ahead = 0;
         if (_corners.Count <= 2) return false;
-        corner = _corners[1];
-        ahead = Ahead(player, _corners[0], corner);
+        // A folded stretch has no beeps for the corner it skipped: the countdown runs to the spoken stretch's turn.
+        int turn = _foldedTurn >= 2 && _foldedTurn < _corners.Count ? _foldedTurn : 1;
+        corner = _corners[turn];
+        ahead = Ahead(player, _corners[turn - 1], corner);
         return true;
     }
 
@@ -142,6 +146,7 @@ internal sealed class RouteTrace
         _spokenTurn = _reached = null;
         _mismatchSince = null;
         _unavailableSaid = _waiting = false;
+        _foldedTurn = -1;
     }
 
     // Fresh corners matching the held ones from the same point change nothing; from further along, a corner was
@@ -195,7 +200,9 @@ internal sealed class RouteTrace
 
     private string Announce(Vector3 player, TraceView view, ExplorationText text)
     {
+        _foldedTurn = -1;
         if (Due(player, view, out int end) is not { } due) return null;
+        if (due.FoldedTurn >= 0) _foldedTurn = due.FoldedTurn;
         if (end == 2) _reached = _corners[1];
         if (_spokenTurn is { } spoken && Same(spoken, due.Turn))
         {
@@ -230,7 +237,7 @@ internal sealed class RouteTrace
         _spokenDirection = due.Leg.Direction;
     }
 
-    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn, string Note = null);
+    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn, string Note = null, int FoldedTurn = -1);
 
     // The stretch the player should be told now: the one walked, or the next once its corner is within the lead (or
     // already reached). Its turn is the corner ending its first segment; later segments in its direction join it.
@@ -252,7 +259,8 @@ internal sealed class RouteTrace
         if (following <= 0 || following >= points.Count) return new DueStretch(legs[0], _corners[end]);
         int steps = ExplorationCatalog.Steps(legs[0].Length, view.StepLength);
         if (_clear != null && _clear(player, points[following]))
-            return new DueStretch(legs[1], points[following], Invariant($"folded steps={steps} reason=clear-line"));
+            return new DueStretch(legs[1], points[following], Invariant($"folded steps={steps} reason=clear-line"),
+                end + following - 1);
         return new DueStretch(legs[0], _corners[end], Invariant($"kept-short steps={steps} reason=blocked"));
     }
 
