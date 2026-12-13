@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "목표를 놓침: {0}",
   "exploration.beacon.unavailable": "안내를 사용할 수 없습니다",
   "exploration.trace.unavailable": "경로 추적을 사용할 수 없습니다",
+  "exploration.trace.no_route": "경로 없음",
   "exploration.scanner.empty": "여기에는 아무것도 없습니다",
   "exploration.scanner.category_empty": "여기에는 {0} 없음",
   "exploration.scanner.no_selection": "Create 버튼과 오른쪽 스틱으로 목적지를 고르세요",

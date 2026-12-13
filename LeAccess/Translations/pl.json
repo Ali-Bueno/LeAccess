@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "Cel utracony: {0}",
   "exploration.beacon.unavailable": "Prowadzenie niedostępne",
   "exploration.trace.unavailable": "Śledzenie trasy niedostępne",
+  "exploration.trace.no_route": "Brak trasy",
   "exploration.scanner.empty": "nic tu nie znaleziono",
   "exploration.scanner.category_empty": "{0}: tutaj nic nie ma",
   "exploration.scanner.no_selection": "Wybierz cel przyciskiem Utwórz i prawym drążkiem",

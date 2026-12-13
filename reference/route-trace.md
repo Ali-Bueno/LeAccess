@@ -45,8 +45,8 @@ Stretches under one step aren't spoken, and consecutive stretches in the same di
 already does. Trace speech queues and never interrupts, so combat speech takes priority. A missed stretch can be heard
 again with the repeat query. Every speech the trace deliberately skips writes a `[Route trace]` log line saying why.
 
-Repeat query: the trace reuses the existing exploration press that re-speaks the guidance target, if there is one,
-and answers with the current stretch and the steps left on it ("right 8 steps"). It adds no new key binding.
+Repeat query: a chord of its own, mod button + R2 on the pad and Ctrl+Numpad 0 on the keyboard
+(`ExplorationCommand.RepeatStretch`); Circle and Ctrl+Numpad 5 keep repeating the selected scanner entry.
 
 ## Countdown
 
@@ -97,10 +97,15 @@ How it decides, in order:
 - A new guidance key (lock or retarget) starts over and speaks its current stretch. "Trace unavailable" is said the
   first time `Corners` throws or returns nothing in a guidance; later failures in that guidance stay silent.
 
-Repeat query: the scanner's repeat press (Circle with the mod button, Ctrl+Numpad 5) answers with
-`RouteTrace.Repeat`, the due stretch with the steps left on it ("right 8 steps"), when the trace is on and the
-selected entry is the guidance target (for a way entry, the target it leads to). Otherwise it repeats the entry as
-before. The press repeats the selected entry, not the guidance target as such; no press does that.
+Repeat query: mod button + R2 or Ctrl+Numpad 0 answers with `RouteTrace.Answer` (called by
+`ExplorationBeacon.StretchNow`), the due stretch with the steps left on it ("right 8 steps"). It works whenever the
+beacon is locked with a route, with the trace on or off, and straightens the beacon's current path afresh (one
+`ExploredMap.Corners` call) instead of using the trace's held corners. With no lock or no route it says
+`exploration.trace.no_route`; if straightening fails, `exploration.trace.unavailable`. It interrupts, being a direct
+query. While the mod button is held the game's R2 binding is switched off (it is ability 5), the trigger's own
+Rewired element included, because a trigger is an axis element and the button suppression skips those
+(`ExplorationInput.RightTriggerElement`). Not yet confirmed in game: that the template's R2 resolves to the pad
+element and that the ability stays quiet.
 
 Settings: `RouteTrace` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
 menu's beacon page, keys `menu.option.beacon_route_trace` and `menu.option.beacon_trace_lead`. The beacon's `Volume`

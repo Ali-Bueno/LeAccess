@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "目标丢失：{0}",
   "exploration.beacon.unavailable": "指引不可用",
   "exploration.trace.unavailable": "路线追踪不可用",
+  "exploration.trace.no_route": "没有路线",
   "exploration.scanner.empty": "这里什么也没有",
   "exploration.scanner.category_empty": "这里没有{0}",
   "exploration.scanner.no_selection": "请用Create键和右摇杆选择目的地",

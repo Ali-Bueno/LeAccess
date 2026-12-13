@@ -76,15 +76,21 @@ internal sealed class RouteTrace
         Log("suppressed reason=no-route; the beacon speaks route loss");
     }
 
-    /// <summary>The stretch to walk now and the steps left on it, or the next one once its corner is reached.</summary>
-    internal string Repeat(Vector3 player, TraceView view, ExplorationText text)
+    /// <summary>
+    /// The answer to the stretch query, computed from the route as it stands: no route, corners that could not be
+    /// straightened (null with a route), or the stretch to walk now and its steps left, or the next one once its corner
+    /// is reached.
+    /// </summary>
+    internal static string Answer(bool routed, IReadOnlyList<Vector3> corners, Vector3 player, TraceView view,
+        ExplorationText text)
     {
-        if (_corners.Count < 2 || Due(player, view, out _) is not { } due) return null;
+        if (!routed) return text("exploration.trace.no_route");
+        if (corners == null) return text("exploration.trace.unavailable");
+        var scratch = new RouteTrace();
+        scratch._corners.AddRange(corners);
+        if (scratch._corners.Count < 2 || scratch.Due(player, view, out _) is not { } due) return text("exploration.trace.no_route");
         int steps = ExplorationCatalog.Steps(due.Leg.Length, view.StepLength);
-        if (steps < 1) return null;
-        string said = RouteLegs.Phrase(due.Leg, steps, view.LevelHeight, text);
-        Log($"repeat text={said}");
-        return said;
+        return steps < 1 ? text("exploration.trace.no_route") : RouteLegs.Phrase(due.Leg, steps, view.LevelHeight, text);
     }
 
     /// <summary>Guidance ended (arrival, release, scene change) or the trace was turned off: silent, logged.</summary>

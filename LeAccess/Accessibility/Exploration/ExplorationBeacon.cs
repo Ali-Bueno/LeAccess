@@ -318,14 +318,16 @@ internal static class ExplorationBeacon
             Plugin.Log.LogInfo($"[Route trace] speech not accepted text={text}");
     }
 
-    /// <summary>The trace's answer to the repeat press for the guidance target: the stretch to walk and its steps left.</summary>
-    internal static string TraceRepeat(string key, NVector3 player, NVector3 forward, NVector3 right, float stepLength)
+    /// <summary>The route's current stretch and its steps left, straightened on demand whether or not the trace is on.</summary>
+    internal static string StretchNow(NVector3 player, NVector3 forward, NVector3 right, float stepLength)
     {
-        if (_routeTrace?.Value != true || key == null || key != State.LockedKey || key != Trace.Key) return null;
         try
         {
-            return Trace.Repeat(player, new TraceView(forward, right, stepLength, Walkability.LevelHeight, _traceLead.Value),
-                TraceText);
+            var path = State.Path;
+            bool routed = State.LockedKey != null && State.Routed && path.Count > 0;
+            var corners = routed ? Straighten(path) : null;
+            var view = new TraceView(forward, right, stepLength, Walkability.LevelHeight, _traceLead?.Value ?? 0);
+            return RouteTrace.Answer(routed, corners, player, view, TraceText);
         }
         catch (Exception ex)
         {

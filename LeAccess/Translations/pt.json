@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "Alvo perdido: {0}",
   "exploration.beacon.unavailable": "Guia indisponível",
   "exploration.trace.unavailable": "Traçado indisponível",
+  "exploration.trace.no_route": "Sem rota",
   "exploration.scanner.empty": "nada encontrado aqui",
   "exploration.scanner.category_empty": "nenhum resultado de {0} aqui",
   "exploration.scanner.no_selection": "Escolha um destino com Criar e o analógico direito",

@@ -16,16 +16,22 @@ internal static class ExplorationInput
         internal readonly ActionElementMap Element;
         internal readonly Joystick Joystick;
         internal readonly int ButtonId;
-        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId)
-        { Element = element; Joystick = joystick; ButtonId = buttonId; }
+        internal readonly bool IsAxis;
+        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId, bool isAxis)
+        { Element = element; Joystick = joystick; ButtonId = buttonId; IsAxis = isAxis; }
     }
 
     private struct Reading
     {
-        internal bool Modifier, Vitals, Lock, Gold, Repeat, Minions, LeftStickPad, PlayStationPad;
+        internal bool Modifier, Vitals, Lock, Gold, Repeat, Stretch, Minions, LeftStickPad, PlayStationPad;
         internal ExplorationCommand Flick;
         internal string Signature;
     }
+
+    // A trigger still pulled this far keeps its binding off after the mod button is up.
+    private const float TriggerHeld = 0.2f;
+    // The trigger counts as pressed when it crosses half travel, as the binding log reads it.
+    private const float TriggerPull = 0.5f;
 
     private static ConfigEntry<bool> _scanner;
     private static ConfigEntry<bool> _modifierMenu;
@@ -45,7 +51,7 @@ internal static class ExplorationInput
         _scanner = config.Bind("Exploration", "ControllerScanner", true,
             "Drive the exploration scanner with the controller right stick while Create is held during gameplay: up/down change category, left/right change entry. Without Create the right stick stays with the game (minion commands).");
         _modifierMenu = config.Bind("Exploration", "ModifierMenu", true,
-            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) for the exploration menu (right stick = scanner, Square = life, mana, level and experience, potions and effects, Triangle = gold, passive points, skills and zone, Cross = lock the beacon, Circle = repeat the selected scanner entry, R1 = next minion's life). The game button bindings are paused while it is held.");
+            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) for the exploration menu (right stick = scanner, Square = life, mana, level and experience, potions and effects, Triangle = gold, passive points, skills and zone, Cross = lock the beacon, Circle = repeat the selected scanner entry, R2 = repeat the beacon route's current stretch, R1 = next minion's life). The game button bindings are paused while it is held.");
         _leftStickOnOtherPads = config.Bind("Exploration", "LeftStickOnOtherPads", true,
             "On pads other than DualSense/DualShock 4, whose Back/View button opens the game's controller menu, L3 is the mod button instead of Create. The game's L3 overlay map is switched off on those pads during gameplay only; menus keep L3 (item comparison, forge).");
         _previousModifier = _active = false;
@@ -92,7 +98,7 @@ internal static class ExplorationInput
 
             var command = KeyboardCommand();
             if (command == ExplorationCommand.None && _active)
-                command = FaceButtonCommand.For(reading.Vitals, reading.Lock, reading.Gold, reading.Repeat);
+                command = FaceButtonCommand.For(reading.Vitals, reading.Lock, reading.Gold, reading.Repeat, reading.Stretch);
             if (command == ExplorationCommand.None && _active && reading.Minions) command = ExplorationCommand.Minions;
             Command = command != ExplorationCommand.None ? command : ScannerGate.Controller(_active, reading.Flick);
         }
@@ -154,6 +160,9 @@ internal static class ExplorationInput
                 if (triangle is not null && !triangle.WasCollected && triangle.justPressed) reading.Gold = true;
                 var circle = template.actionBottomRow2;
                 if (circle is not null && !circle.WasCollected && circle.justPressed) reading.Repeat = true;
+                var trigger = template.rightShoulder2;
+                if (trigger is not null && !trigger.WasCollected && trigger.value >= TriggerPull && trigger.valuePrev < TriggerPull)
+                    reading.Stretch = true;
                 var shoulder = template.rightShoulder1;
                 if (shoulder is not null && !shoulder.WasCollected && shoulder.justPressed) reading.Minions = true;
             }
@@ -190,6 +199,7 @@ internal static class ExplorationInput
             {
                 var joystick = joysticks[index];
                 if (joystick is null || joystick.WasCollected) continue;
+                int trigger = RightTriggerElement(joystick);
                 var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
                 int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
                 for (int m = 0; m < mapCount; m++)
@@ -201,10 +211,12 @@ internal static class ExplorationInput
                     for (int e = 0; e < elementCount; e++)
                     {
                         var element = elements[e];
-                        if (element is null || element.WasCollected || !element.enabled ||
-                            element.elementType != ControllerElementType.Button) continue;
+                        if (element is null || element.WasCollected || !element.enabled) continue;
+                        // The right trigger is an axis in the pad's own map; its ability must not fire under the chord.
+                        bool axis = element.elementType == ControllerElementType.Axis && element.elementIdentifierId == trigger;
+                        if (element.elementType != ControllerElementType.Button && !axis) continue;
                         element.enabled = false;
-                        Ledger.Record(new Suppressed(element, joystick, element.elementIdentifierId));
+                        Ledger.Record(new Suppressed(element, joystick, element.elementIdentifierId, axis));
                     }
                 }
             }
@@ -215,6 +227,24 @@ internal static class ExplorationInput
             ReportFailure("Exploration suppression", ex, ref _suppressionFailure);
             RestoreAll("suppression error");
             _active = false;
+        }
+    }
+
+    // The pad's own element behind the template's R2, or -1 when the template does not say.
+    private static int RightTriggerElement(Joystick joystick)
+    {
+        try
+        {
+            var template = joystick.GetTemplate<IGamepadTemplate>();
+            var source = template?.rightShoulder2?.source;
+            var target = source?.fullTarget;
+            if (target is null || !target.hasTarget) target = source?.positiveTarget;
+            return target is not null && target.hasTarget ? target.elementIdentifierId : -1;
+        }
+        catch (Exception ex)
+        {
+            ReportFailure("Exploration trigger lookup", ex, ref _suppressionFailure);
+            return -1;
         }
     }
 
@@ -231,7 +261,9 @@ internal static class ExplorationInput
 
     private static void ReleaseWhenButtonsUp()
     {
-        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && item.Joystick.GetButtonById(item.ButtonId),
+        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && (item.IsAxis
+                ? Math.Abs(item.Joystick.GetAxisById(item.ButtonId)) > TriggerHeld
+                : item.Joystick.GetButtonById(item.ButtonId)),
             item => item.Element.enabled = true);
         if (Ledger.Count == 0) Plugin.Log.LogInfo("[Exploration input] game button bindings restored");
     }
@@ -255,6 +287,7 @@ internal static class ExplorationInput
             if (Input.GetKeyDown(KeyCode.Keypad4)) return ExplorationCommand.EntryPrevious;
             if (Input.GetKeyDown(KeyCode.Keypad6)) return ExplorationCommand.EntryNext;
             if (Input.GetKeyDown(KeyCode.Keypad5)) return ExplorationCommand.RepeatEntry;
+            if (Input.GetKeyDown(KeyCode.Keypad0)) return ExplorationCommand.RepeatStretch;
             if (Input.GetKeyDown(KeyCode.B)) return ExplorationCommand.Lock;
             if (Input.GetKeyDown(KeyCode.G)) return ExplorationCommand.Gold;
             if (Input.GetKeyDown(KeyCode.L)) return ExplorationCommand.Status;

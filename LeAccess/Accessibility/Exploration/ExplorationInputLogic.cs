@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LeAccess.Accessibility.Exploration;
 
-internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, Minions }
+internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, RepeatStretch, Minions }
 
 // Pure stick logic: no Unity or Rewired types so it can be unit tested.
 internal static class StickFlick
@@ -26,12 +26,13 @@ internal static class StickFlick
     }
 }
 
-// The mod button's face buttons: Square vitals, Cross lock, Triangle gold and points, Circle repeats the scanner entry.
+// The mod button's chords: Square vitals, Cross lock, Triangle gold and points, Circle repeats the scanner entry,
+// R2 repeats the route's current stretch.
 internal static class FaceButtonCommand
 {
-    internal static ExplorationCommand For(bool square, bool cross, bool triangle, bool circle) =>
+    internal static ExplorationCommand For(bool square, bool cross, bool triangle, bool circle, bool rightTrigger) =>
         square ? ExplorationCommand.Vitals : cross ? ExplorationCommand.Lock : triangle ? ExplorationCommand.Gold
-        : circle ? ExplorationCommand.RepeatEntry : ExplorationCommand.None;
+        : circle ? ExplorationCommand.RepeatEntry : rightTrigger ? ExplorationCommand.RepeatStretch : ExplorationCommand.None;
 }
 
 // PlayStation pads open the game's controller menu with the touchpad, leaving Create free; on other

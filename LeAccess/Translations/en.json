@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "Target lost: {0}",
   "exploration.beacon.unavailable": "Guidance unavailable",
   "exploration.trace.unavailable": "Trace unavailable",
+  "exploration.trace.no_route": "No route",
   "exploration.scanner.empty": "nothing found here",
   "exploration.scanner.category_empty": "no {0} here",
   "exploration.scanner.no_selection": "Choose a destination with Create and the right stick",

@@ -17,7 +17,7 @@ internal static class RouteTraceTests
         ["exploration.steps_one"] = "<1 step>", ["exploration.steps_many"] = "<{0} steps>",
         ["exploration.route_leg"] = "[{0} {1}]",
         ["exploration.route_leg_up"] = "{0} <climbing>", ["exploration.route_leg_down"] = "{0} <descending>",
-        ["exploration.trace.unavailable"] = "<trace unavailable>",
+        ["exploration.trace.unavailable"] = "<trace unavailable>", ["exploration.trace.no_route"] = "<no route>",
         ["guidance.direction.up"] = "<up>", ["guidance.direction.up_right"] = "<up-right>",
         ["guidance.direction.right"] = "<right>", ["guidance.direction.down_right"] = "<down-right>",
         ["guidance.direction.down"] = "<down>", ["guidance.direction.down_left"] = "<down-left>",
@@ -224,15 +224,19 @@ internal static class RouteTraceTests
         Check(trace.Key == null && trace.Update(null, null, At(0, 0), 2, View, Text) == null, "ended guidance is silent");
     }
 
-    // The repeat press: the stretch walked with the steps left on it.
+    // The stretch query: computed on demand from the beacon's corners, with no trace running.
     private static void Repeat()
     {
-        var trace = new RouteTrace();
-        Check(trace.Repeat(At(0, 0), View, Text) == null, "nothing to repeat before guidance");
-        trace.Update("a", new[] { At(0, 0), At(0, -10), At(10, -10) }, At(0, 0), 0, View, Text);
-        Check(trace.Repeat(At(0, -4), View, Text) == Leg("down", 6), "the steps left on the current stretch");
-        trace.Update("a", null, At(0, -9), 0.1, View, Text);
-        Check(trace.Repeat(At(0, -9), View, Text) == Leg("right", 10), "at the corner, the next stretch");
+        var corners = new[] { At(0, 0), At(0, -10), At(10, -10) };
+        Check(RouteTrace.Answer(false, null, At(0, 0), View, Text) == Text("exploration.trace.no_route"), "no route: no route");
+        Check(RouteTrace.Answer(false, corners, At(0, 0), View, Text) == Text("exploration.trace.no_route"),
+            "no route wins over leftover corners");
+        Check(RouteTrace.Answer(true, null, At(0, 0), View, Text) == Text("exploration.trace.unavailable"),
+            "straightening failed: unavailable");
+        Check(RouteTrace.Answer(true, new[] { At(0, 0) }, At(0, 0), View, Text) == Text("exploration.trace.no_route"),
+            "a route with nothing left to walk: no route");
+        Check(RouteTrace.Answer(true, corners, At(0, -4), View, Text) == Leg("down", 6), "the steps left on the current stretch");
+        Check(RouteTrace.Answer(true, corners, At(0, -9), View, Text) == Leg("right", 10), "at the corner, the next stretch");
     }
 
     // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.

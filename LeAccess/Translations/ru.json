@@ -399,6 +399,7 @@
   "exploration.beacon.target_lost": "Цель потеряна: {0}",
   "exploration.beacon.unavailable": "Наведение недоступно",
   "exploration.trace.unavailable": "Отслеживание маршрута недоступно",
+  "exploration.trace.no_route": "Маршрута нет",
   "exploration.scanner.empty": "здесь ничего не найдено",
   "exploration.scanner.category_empty": "{0}: здесь ничего нет",
   "exploration.scanner.no_selection": "Выберите цель кнопкой Создать и правым стиком",

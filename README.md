@@ -245,6 +245,7 @@ affix, its tier and your shards; right stick up adds the preview and forging pot
 | Ctrl+Numpad 8 / 2 | Previous / next scanner category |
 | Ctrl+Numpad 4 / 6 | Previous / next scanner entry |
 | Ctrl+Numpad 5 | Repeat the selected scanner entry |
+| Ctrl+Numpad 0 | Repeat the beacon route's current stretch |
 | Ctrl+B | Start or cancel the beacon |
 | Ctrl+F1 | Open or close the settings menu (configurable, `Mod menu.OpenKey`) |
 
