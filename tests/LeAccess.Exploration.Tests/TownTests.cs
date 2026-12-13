@@ -11,6 +11,7 @@ internal static class TownTests
         SeededTownRoutes();
         SeedIsBounded();
         OffMeshGoal();
+        MarkedRooms();
     }
 
     // A 20 x 10 floor made of two triangles, with a wall of unwalkable-area triangles across x 10..12 except a gap.
@@ -88,5 +89,27 @@ internal static class TownTests
         map.Import(new[] { new Vector3(11, 0, 5), new Vector3(11, 0, 3) });
         Check(map.TryRoute(from, stash, 0.5f, grid, out var path, out _) && path[^1] == stash,
             $"a cell up to a cell width away serves a tiny interaction range ({map.LastFailure})");
+    }
+
+    // TownFullyExplored: every room counts as visited, so no room is listed as unexplored.
+    private static void MarkedRooms()
+    {
+        var rooms = new[]
+        {
+            new MinimapRoom(0, new Vector3(5, 0, 5), 4, false), new MinimapRoom(1, new Vector3(30, 0, 5), 4, false),
+            new MinimapRoom(2, new Vector3(60, 0, 5), 4, false)
+        };
+        var memory = new ExplorationSeenMemory();
+        memory.Enter("Z32");
+        var map = new ExploredMap { ExploreRadius = 8 };
+        MapTests.Settle(map, new FakeGrid(Enumerable.Range(0, 10).Select(z => new string('.', 70)).ToArray()), new Vector3(30.5f, 0, 5.5f));
+        var entries = new List<ExplorationEntry>();
+        int before = new RoomTracker().AddRooms(rooms, "1.0", new Vector3(5, 0, 5), memory, map, n => "r", n => "u", entries, null, out int visited);
+        Check(visited == 1 && before == 1, "without the mark a glimpsed room stays unexplored");
+        Check(TownSeen.MarkRooms(rooms, "1.0", memory) == 2 && TownSeen.MarkRooms(rooms, "1.0", memory) == 0, "every room not yet visited is marked once");
+        entries.Clear();
+        int unexplored = new RoomTracker().AddRooms(rooms, "1.0", new Vector3(5, 0, 5), memory, map, n => "r", n => "u", entries, null, out visited);
+        Check(unexplored == 0 && visited == 3 && entries.All(e => e.Category == ExplorationCategory.Room), "a marked town lists no unexplored room");
+        Check(TownSeen.MarkRooms(null, "1.0", memory) == 0, "no rooms marks nothing");
     }
 }

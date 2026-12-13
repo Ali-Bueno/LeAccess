@@ -279,7 +279,7 @@ launch; edit that file only with the game closed. The most useful ones:
 | Section | Option | What it does |
 |---|---|---|
 | Localization | `Language` | `auto` follows the game's text language; or force `en`, `es`, `fr`, `de`, `pt`, `pl`, `ru`, `ko`, `zh` or `ja` |
-| Exploration | `LeftStickOnOtherPads` | L3 as the mod button on non-PlayStation pads (default on) |
+| Exploration | `LeftStickOnOtherPads` | L3 as the mod button on non-PlayStation pads (default on); their places also count as seen and no rooms are listed as unexplored |
 | Exploration | `RouteLegs` | How many stretches of a detour the scanner reads (default 4; 0 reads only the first heading) |
 | Audio | `MasterVolume` | Volume of every mod sound (speech is not affected) |
 | World object sound volumes / ranges | One key per kind (`Gold`, `Rune`, `Shrine`, `ZoneExit`...) | Each object sound's own volume (0-200%) and distance (0 follows `LoopRange`) |
@@ -293,11 +293,11 @@ launch; edit that file only with the game closed. The most useful ones:
 | Combat feedback | `AnnounceBossLife`, `AnnounceEliteLife`, `AnnounceNearestEnemy` | Boss, elite and nearest-enemy speech |
 | Quests | `AutomaticUpdates` | Quest progress speech |
 | Dialogue | `SpeakNpcLines` | NPC lines, barks and cinematic subtitles (default on). Turn it off if you play in English and hear the voices; lines the game does not voice are silenced too |
-| Menus | `AnnouncePositions` | "3 of 8" in lists and grids (default on) |
-| Updates | `CheckAtStartup` | Say at startup when a newer LeAccess release exists (default on) |
-| Tooltips | `ReadKeywordExplanations` | Status-effect and keyword explanations (the "more information" tooltip) in skill and passive details (default on) |
-| Character sheet | `ReadSummaryOnOpen` | Level, life, mana and attributes read when the character sheet opens (default on) |
-| Exploration beacon | `TownFullyExplored`, `RepeatSpeed` | In towns the beacon routes to any NPC or the stash without walking there first (default on) |
+| Menus | `AnnouncePositions` | "3 of 8" in lists and grids (default on); their places also count as seen and no rooms are listed as unexplored |
+| Updates | `CheckAtStartup` | Say at startup when a newer LeAccess release exists (default on); their places also count as seen and no rooms are listed as unexplored |
+| Tooltips | `ReadKeywordExplanations` | Status-effect and keyword explanations (the "more information" tooltip) in skill and passive details (default on); their places also count as seen and no rooms are listed as unexplored |
+| Character sheet | `ReadSummaryOnOpen` | Level, life, mana and attributes read when the character sheet opens (default on); their places also count as seen and no rooms are listed as unexplored |
+| Exploration beacon | `TownFullyExplored`, `RepeatSpeed` | In towns the beacon routes to any NPC or the stash without walking there first (default on); their places also count as seen and no rooms are listed as unexplored |
 
 ## Language
 

@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Explored radius",
   "menu.option.beacon_explore_radius.details": "Ground this close to you, with nothing in between, counts as explored; the beacon routes only through explored ground.",
   "menu.option.beacon_town": "Towns fully explored",
-  "menu.option.beacon_town.details": "In towns the beacon routes to any NPC or the stash without walking there first.",
+  "menu.option.beacon_town.details": "In towns the beacon routes to any NPC or the stash without walking there first. Every place there also counts as seen and no rooms are listed as unexplored.",
   "menu.option.beacon_buffer": "Beacon audio buffer",
   "menu.option.beacon_buffer.details": "Audio buffer of the beacon. Raise it if the pings crackle.",
   "menu.option.landmarks_names": "Nearby names",

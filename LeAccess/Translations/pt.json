@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Raio explorado",
   "menu.option.beacon_explore_radius.details": "O terreno a esta distância de você, sem nada no meio, conta como explorado; a orientação só traça rotas por terreno explorado.",
   "menu.option.beacon_town": "Cidades totalmente exploradas",
-  "menu.option.beacon_town.details": "Nas cidades, a orientação leva a qualquer NPC ou ao depósito sem precisar caminhar até lá antes.",
+  "menu.option.beacon_town.details": "Nas cidades, a orientação leva a qualquer NPC ou ao depósito sem precisar caminhar até lá antes. Além disso, todos os locais contam como vistos e nenhuma sala inexplorada é listada.",
   "menu.option.beacon_buffer": "Buffer de áudio da orientação",
   "menu.option.beacon_buffer.details": "Buffer de áudio da orientação. Aumente se os pulsos chiarem.",
   "menu.option.landmarks_names": "Nomes por perto",

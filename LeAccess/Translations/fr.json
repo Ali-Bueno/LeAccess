@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Rayon exploré",
   "menu.option.beacon_explore_radius.details": "Le terrain à cette distance de vous, sans rien entre vous, compte comme exploré ; le guidage ne passe que par du terrain exploré.",
   "menu.option.beacon_town": "Villes entièrement explorées",
-  "menu.option.beacon_town.details": "Dans les villes, le guidage mène à n'importe quel PNJ ou au coffre de stockage sans devoir d'abord y marcher.",
+  "menu.option.beacon_town.details": "Dans les villes, le guidage mène à n'importe quel PNJ ou au coffre de stockage sans devoir d'abord y marcher. De plus, tous les lieux comptent comme vus et aucune salle inexplorée n'est listée.",
   "menu.option.beacon_buffer": "Tampon audio du guidage",
   "menu.option.beacon_buffer.details": "Tampon audio du guidage. Augmentez-le si les pings grésillent.",
   "menu.option.landmarks_names": "Noms proches",

@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Erkundeter Radius",
   "menu.option.beacon_explore_radius.details": "Gelände in dieser Nähe, ohne dass etwas dazwischen liegt, gilt als erkundet; die Führung routet nur über erkundetes Gelände.",
   "menu.option.beacon_town": "Städte vollständig erkundet",
-  "menu.option.beacon_town.details": "In Städten führt die Führung zu jedem NSC oder zum Schatz, ohne dass du zuerst dorthin gehen musst.",
+  "menu.option.beacon_town.details": "In Städten führt die Führung zu jedem NSC oder zum Schatz, ohne dass du zuerst dorthin gehen musst. Außerdem gelten dort alle Orte als gesehen, und es werden keine unerkundeten Räume aufgelistet.",
   "menu.option.beacon_buffer": "Führungs-Audiopuffer",
   "menu.option.beacon_buffer.details": "Audiopuffer der Führung. Erhöhe ihn, wenn die Pings knistern.",
   "menu.option.landmarks_names": "Namen in der Nähe",

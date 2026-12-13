@@ -927,3 +927,13 @@ Unverified live: the mesh by the C30 and C35 markers (the nearest walkable point
 ground the player walks); speech and arrival at the mesh edge; the cost of one `ExploreRadius` sample per moved marker
 per scanner refresh. Not addressed: other point targets off the mesh keep the 2026-10-11 range-only rule (none was
 unsampled in this log), and a target a few steps away behind unexplored ground still reads "no known route" with ways.
+
+## Towns count as fully explored (2026-12-13)
+
+Fork issue 17: `TownFullyExplored` only seeded the beacon's explored cells (`town scene=Z32 seeded cells=711`), while the scanner still listed 29 of 43 minimap rooms as unexplored and kept town NPCs behind the 20 m seen rule. The setting now covers the scanner as well, wherever `TownExplored.Applies(scene)` holds (setting on and `SceneList.IsTownZone`).
+
+- Rooms: `ExplorationProbe.TryRefresh` calls `TownSeen.MarkRooms`, which adds every room's `RoomTracker.VisitKey` to the seen memory before `AddRooms`, so all rooms are visited and none is listed as unexplored. The frontier areas that fill the ground no room covers are skipped in a town.
+- Places: each listener place is added to the seen memory on first sight of the listener, before the range and line-of-sight test, so NPCs, the waypoint, exits and the stash are listed at any distance. No "new place discovered" speech fires for them (the add happens before the find check).
+- The marks use the existing seen memory, so they are saved with the other fixed-layout places, and turning the setting off does not unmark a town already visited with it on.
+- Log: `[Exploration] town scene=.. rooms visited=N places seen=N`, once per tick that marked anything new (counts are the new ones).
+- Scenes: the installed SceneList's Town class has 16 named bundles: A30, B25, Bazaar, C10, D40, E60, EoT (The End of Time), F40, G40, G80, H10, H50, I80, Observatory, WeaversHub and Z32. No combat or story variant of these shares the class. Whether `IsTownZone` is exactly that class is not verified, since interop wrappers carry no method bodies.
