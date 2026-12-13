@@ -15,8 +15,7 @@
     <RootNamespace>LeAccess</RootNamespace>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-    <!-- Game paths -->
-    <GameDir Condition="'$(GameDir)' == ''">D:\games\steam\steamapps\common\Last Epoch</GameDir>
+    <!-- Game paths (GameDir comes from Directory.Build.props) -->
     <BepInExDir>$(GameDir)\BepInEx</BepInExDir>
     <InteropDir>$(BepInExDir)\interop</InteropDir>
     <PluginsDir>$(BepInExDir)\plugins</PluginsDir>
@@ -153,6 +152,14 @@
     <EmbeddedResource Include="Accessibility\MapSections\tent-canopies.json" LogicalName="LeAccess.TentCanopies.json" />
     <None Update="Translations\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Fail early with a readable message instead of dozens of missing-reference errors. -->
+  <Target Name="CheckBuildPrerequisites" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(InteropDir)\LE.dll')"
+           Text="Last Epoch interop assemblies not found in '$(InteropDir)'. Run tools/setup.ps1, or pass -p:GameDir=&quot;path to Last Epoch&quot;. The game must have BepInEx installed and have been launched once so BepInEx generates the interop folder." />
+    <Error Condition="!Exists('..\references\tolk\TolkDotNet.dll')"
+           Text="Tolk not found in references/tolk/. Run tools/setup.ps1, which copies it from an installed LeAccess release." />
+  </Target>
 
   <!-- Copy DLL to plugins folder after build -->
   <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(SkipPluginDeployment)' != 'true'">

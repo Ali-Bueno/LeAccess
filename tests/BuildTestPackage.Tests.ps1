@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$BepInExArchive = (Join-Path $env:TEMP 'LeAccess-steam-port-20261001/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'))
+param([string]$BepInExArchive = (Join-Path (Split-Path -Parent $PSScriptRoot) 'references/bepinex/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.788.zip'))
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression.FileSystem

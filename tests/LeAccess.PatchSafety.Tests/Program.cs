@@ -9,7 +9,10 @@ if (args.Contains("--self-test"))
     return;
 }
 string directoryArgument = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal));
-string gameDirectory = directoryArgument == null ? @"D:\games\steam\steamapps\common\Last Epoch" : Path.GetFullPath(directoryArgument);
+string configuredGameDirectory = System.Reflection.CustomAttributeExtensions
+    .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(SafetyRegressionTests).Assembly)
+    .First(attribute => attribute.Key == "GameDir").Value;
+string gameDirectory = Path.GetFullPath(directoryArgument ?? configuredGameDirectory);
 using var installed = new InstalledInterop(gameDirectory);
 var failures = new List<string>();
 var unique = new HashSet<MethodKey>();
