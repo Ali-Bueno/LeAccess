@@ -17,9 +17,16 @@ Read these first:
 > PRISM integration, audio navigation, UI specs and per-engine screen-reader transport. Read it if it exists on your
 > machine. Contributing doesn't require it; `PRINCIPLES.md` here is its copy of the ground rules.
 
-> **No agent memory:** never write to an agent's auto-memory or any other memory outside this repository. Record every
-> discovery, preference and decision in the repository's docs (`STATUS.md`, `reference/`) so every contributor and
-> tool sees them.
+> **No agent memory:** never write to an agent's auto-memory or any other memory outside this repository (Claude Code
+> auto-memory, Codex memories, Antigravity Knowledge, Gemini `save_memory`, ChatGPT memory). Record every discovery,
+> preference and decision in the repository's docs (`STATUS.md`, `reference/`) so every contributor and tool sees them.
+
+> **Any agent:** this file is the single source of truth for every coding agent; `CLAUDE.md` only imports it. Keep no
+> parallel `GEMINI.md` or other copy. `PRINCIPLES.md` §11 *Working context and token efficiency* applies to you. Its
+> references to `CLAUDE.md` §12 and `reference/token-efficiency/` (model tiers, subagents, settings) are Claude tooling
+> in the shared playbook above; apply their intent with your own tool: delegate bulk reading (decompiled dumps, logs,
+> broad sweeps) to a cheaper sub-agent if you have one, keep the main context to decisions and evidence, and read
+> `/clear` as "start a fresh session".
 
 ## Building and testing
 
