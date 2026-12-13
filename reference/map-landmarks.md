@@ -210,7 +210,7 @@ failure isolation, menu/lifecycle handling, deduplication, speech priority and
 real en/es formatting are covered with host doubles. Four existing suites also
 pass: localization 132, controller menus/zones 38, world cues 89 and patch safety
 31. Main build/deployment has zero warnings/errors and installed/built DLL hashes
-match; see `STATUS.md`. Existing external catalogs are preserved, with the new
+match; see the [validation history](validation-history-20261003.md). Existing external catalogs are preserved, with the new
 landmark key supplied by the embedded en/es defaults when absent.
 
 Try a named sign and zone/dungeon entrance in both offline and online play. Walk

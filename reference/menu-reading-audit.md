@@ -113,7 +113,8 @@ remain unverified unless explicitly confirmed by the user. Item tooltips are out
 
 ### 1. Passive nodes need a dedicated selection reader
 
-Known feature gap: `STATUS.md` lists full passive-node navigation as unfinished.
+Known feature gap (2026-10-02): `STATUS.md` then listed full passive-node navigation as unfinished; since covered,
+see [passive reading](passive-reading.md).
 `LeAccess/Accessibility/Skills/SkillSelectionReader.cs:28` handles
 `SkillsPanelManager`, and `:33` reads its specialization nodes. This is not the
 passive-tree navigation API. Generic selectable labels may speak, but do not
@@ -136,7 +137,8 @@ may already cover it; API availability alone does not prove a missing announceme
 
 ### 2. Quest journal has useful structured state beyond button labels
 
-Known feature gap: quest journal reading is listed in `STATUS.md`; no dedicated
+Known feature gap (2026-10-02, since covered in [quest reading](quest-reading.md)): quest journal reading was
+listed in `STATUS.md`; no dedicated
 quest reader was found in `LeAccess/Accessibility/`. The removed quest audio ping
 is a separate feature and should remain removed.
 

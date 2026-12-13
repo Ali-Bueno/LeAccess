@@ -124,7 +124,7 @@ excluded before their button bindings are read.
 Source-linked tests cover brief/manual separation, late/changed tooltips,
 repeated deliberate reads, current-node point changes, stable combo assignment,
 empty slots, current versus inactive transformation bars, remaps, rejected
-ownership and current inventory status. See [STATUS.md](../STATUS.md) for the
+ownership and current inventory status. See the [validation history](validation-history-20261003.md) for the
 final integrated counts/build. Real controller and listening validation remains
 pending; no game was launched.
 

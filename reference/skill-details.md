@@ -9,7 +9,7 @@ destination button while equipping a skill. Its follow-up uses Steam build
 All descriptions and tooltip content require right-stick-up; late tooltip
 rendering and native expansion alone stay silent.
 The game remained closed. These readers add no native hooks. See
-[manual details](skill-inventory-buttons.md#manual-details-2026-10-02) for the
+[manual details](skill-inventory-buttons.md#current-behavior--2026-10-02) for the
 right-stick-up reread command.
 
 ## Localized ability stat names (2026-10-02 follow-up)
@@ -94,7 +94,7 @@ and node identities, unfinished layout, hidden/collected widgets, section scope,
 localized stat/tag reading, rapid navigation and suppression of fluctuating DPS.
 Main project compiled against installed interop without launching the game.
 Final skills suite after assignment/learning follow-up: 143 checks. The follow-up
-built without deployment; `STATUS.md` records integrated installation status.
+built without deployment; the [validation history](validation-history-20261003.md) records integrated installation status.
 
 Tomorrow: select adjacent specialized skill nodes; compare modifiers, alternate
 details, requirements, bonus and refund text. Allocate/refund a point and check

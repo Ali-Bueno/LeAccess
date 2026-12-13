@@ -188,7 +188,7 @@ reports, speech ordering, rejection/reconnect with fresh values, critical priori
 partial resource acceptance and lifecycle resets. These use host doubles for game
 objects and the speech sink, with the real translation catalogs in service tests.
 These acceptance changes were not deployed; installed-build history remains in
-`STATUS.md`. Custom catalog preservation remains part of deployment.
+the [validation history](validation-history-20261003.md). Custom catalog preservation remains part of deployment.
 The current no-deployment main build passes with zero warnings/errors.
 
 Listening/runtime validation remains pending, including online player hierarchy,
