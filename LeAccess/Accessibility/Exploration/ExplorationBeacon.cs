@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using BepInEx.Configuration;
+using LeAccess.Accessibility.Audio;
 using LeAccess.Accessibility.MapSections;
 using LeAccess.Accessibility.Navigation;
 using LeAccess.Accessibility.Navigation.Guidance;
@@ -32,8 +33,9 @@ internal static class ExplorationBeacon
     private static ConfigEntry<float> _exploreRadius;
     private static ConfigEntry<int> _audioBuffer;
     private static ConfigEntry<bool> _routeTrace;
-    private static ConfigEntry<int> _traceLead;
+    private static ConfigEntry<int> _traceLead, _countdownBeeps, _countdownDistance, _countdownVolume;
     private static readonly RouteTrace Trace = new(line => Plugin.Log.LogInfo(line));
+    private static readonly TurnCountdown Countdown = new();
     private static readonly ExplorationText TraceText = ModText.Format;
     private static IReadOnlyList<NVector3> _tracedPath;
     private static int _cornerCalls;
@@ -74,6 +76,15 @@ internal static class ExplorationBeacon
         _traceLead = config.Bind(ConfigSection, "TraceSpeechLead", 0, new ConfigDescription(
             "How many steps before a corner the route trace speaks the next stretch; 0 speaks it at the corner.",
             new AcceptableValueRange<int>(0, RouteTrace.MaxLeadSteps)));
+        _countdownBeeps = config.Bind(ConfigSection, "TraceCountdownBeeps", TurnCountdown.DefaultBeeps, new ConfigDescription(
+            "How many beeps count down to each turn while the route trace is on, by distance and never by time; the last always marks the turn. 0 turns the countdown off.",
+            new AcceptableValueRange<int>(0, TurnCountdown.MaxBeeps)));
+        _countdownDistance = config.Bind(ConfigSection, "TraceCountdownDistance", TurnCountdown.DefaultDistanceSteps, new ConfigDescription(
+            "How many steps before a turn the first countdown beep sounds.",
+            new AcceptableValueRange<int>(TurnCountdown.MinDistanceSteps, TurnCountdown.MaxDistanceSteps)));
+        _countdownVolume = config.Bind(ConfigSection, "TraceCountdownVolume", 100, new ConfigDescription(
+            "Percent of the countdown beeps' volume. Independent of the beacon's Volume, so the countdown stays audible with that at 0.",
+            new AcceptableValueRange<int>(0, SoundLevels.MaxVolumePercent)));
         TownExplored.Initialize(config, ConfigSection);
         Plugin.Log.LogInfo("Exploration beacon configured (routes through explored NavMesh ground)");
     }
@@ -162,7 +173,7 @@ internal static class ExplorationBeacon
             if (!active)
             {
                 State.Suspend();
-                if (_active) BeaconAudio.Silence();
+                if (_active) { BeaconAudio.Silence(); TurnCountdownAudio.Silence(); }
                 _active = false;
                 return null;
             }
@@ -174,6 +185,7 @@ internal static class ExplorationBeacon
                 speech = Tick(now, target);
             }
             BeaconAudio.Play(now, _volume.Value, _audioBuffer.Value);
+            TurnCountdownAudio.Play(now, _audioBuffer.Value);
             if (State.LockedKey != null && now >= _nextStatus)
             {
                 _nextStatus = now + StatusSeconds;
@@ -265,12 +277,14 @@ internal static class ExplorationBeacon
         {
             Trace.End("trace off");
             _tracedPath = null;
+            StopCountdown();
             return;
         }
         var path = State.Path;
         if (!State.Routed || path.Count == 0)
         {
             Trace.Waiting(key);
+            StopCountdown();
             return;
         }
         IReadOnlyList<NVector3> fresh = null;
@@ -287,6 +301,28 @@ internal static class ExplorationBeacon
         float step = world.BodyRadius > 0 ? (float)world.BodyRadius * 2 : 1f;
         var view = new TraceView(forward, right, step, Walkability.LevelHeight, _traceLead.Value);
         SpeakTrace(Trace.Update(key, fresh, player, now, view, TraceText));
+        Count(player, step);
+    }
+
+    // The countdown to the held route's next turn: one beep each time the player comes within its distance.
+    private static void Count(NVector3 player, float step)
+    {
+        if (!Trace.TryNextTurn(player, out var corner, out float ahead))
+        {
+            Countdown.Reset();
+            return;
+        }
+        int sound = Countdown.Update(corner, ahead, step, _countdownBeeps.Value, _countdownDistance.Value);
+        if (sound < 0) return;
+        TurnCountdownAudio.Queue(sound, _countdownVolume.Value);
+        Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
+            $"[Route trace] countdown sound={sound} ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}"));
+    }
+
+    private static void StopCountdown()
+    {
+        Countdown.Reset();
+        TurnCountdownAudio.Silence();
     }
 
     private static IReadOnlyList<NVector3> Straighten(IReadOnlyList<NVector3> path)
@@ -497,6 +533,7 @@ internal static class ExplorationBeacon
         Plugin.Log.LogInfo($"[Exploration beacon] released reason={reason} name={name}");
         Trace.End(reason);
         _tracedPath = null;
+        StopCountdown();
     }
 
     private static void LogStatus() => Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
@@ -532,6 +569,8 @@ internal static class ExplorationBeacon
         State.Release();
         Trace.End("cleanup");
         _tracedPath = null;
+        Countdown.Reset();
+        TurnCountdownAudio.Cleanup();
         _cornerCalls = 0;
         _slowestCorners = 0;
         Memory.Clear();
@@ -552,6 +591,6 @@ internal static class ExplorationBeacon
         _exploreRadius = null;
         _audioBuffer = null;
         _routeTrace = null;
-        _traceLead = null;
+        _traceLead = _countdownBeeps = _countdownDistance = _countdownVolume = null;
     }
 }

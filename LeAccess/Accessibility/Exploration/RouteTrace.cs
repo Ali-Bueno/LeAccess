@@ -88,9 +88,26 @@ internal sealed class RouteTrace
         if (corners == null) return text("exploration.trace.unavailable");
         var scratch = new RouteTrace();
         scratch._corners.AddRange(corners);
+        // A lone corner is the destination: the stretch runs from the player to it.
+        if (scratch._corners.Count == 1) scratch._corners.Insert(0, player);
         if (scratch._corners.Count < 2 || scratch.Due(player, view, out _) is not { } due) return text("exploration.trace.no_route");
-        int steps = ExplorationCatalog.Steps(due.Leg.Length, view.StepLength);
-        return steps < 1 ? text("exploration.trace.no_route") : RouteLegs.Phrase(due.Leg, steps, view.LevelHeight, text);
+        // A route that exists never answers "no route": under one step left still reads as one step.
+        int steps = Math.Max(1, ExplorationCatalog.Steps(due.Leg.Length, view.StepLength));
+        return RouteLegs.Phrase(due.Leg, steps, view.LevelHeight, text);
+    }
+
+    /// <summary>
+    /// How far the next turn lies ahead along its stretch, and that turn's corner, for the countdown; false when the
+    /// held route has no corner left to turn at.
+    /// </summary>
+    internal bool TryNextTurn(Vector3 player, out Vector3 corner, out float ahead)
+    {
+        corner = default;
+        ahead = 0;
+        if (_corners.Count <= 2) return false;
+        corner = _corners[1];
+        ahead = Ahead(player, _corners[0], corner);
+        return true;
     }
 
     /// <summary>Guidance ended (arrival, release, scene change) or the trace was turned off: silent, logged.</summary>

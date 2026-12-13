@@ -234,7 +234,11 @@ internal static class RouteTraceTests
         Check(RouteTrace.Answer(true, null, At(0, 0), View, Text) == Text("exploration.trace.unavailable"),
             "straightening failed: unavailable");
         Check(RouteTrace.Answer(true, new[] { At(0, 0) }, At(0, 0), View, Text) == Text("exploration.trace.no_route"),
-            "a route with nothing left to walk: no route");
+            "a route with no direction left to give: no route");
+        Check(RouteTrace.Answer(true, new[] { At(0, -0.3f) }, At(0, 0), View, Text) == Leg("down", 1),
+            "a lone corner under a step away still reads as one step");
+        Check(RouteTrace.Answer(true, new[] { At(0, 0), At(0, -0.3f) }, At(0, 0), View, Text) == Leg("down", 1),
+            "under one step left on the route reads as one step, not no route");
         Check(RouteTrace.Answer(true, corners, At(0, -4), View, Text) == Leg("down", 6), "the steps left on the current stretch");
         Check(RouteTrace.Answer(true, corners, At(0, -9), View, Text) == Leg("right", 10), "at the corner, the next stretch");
     }

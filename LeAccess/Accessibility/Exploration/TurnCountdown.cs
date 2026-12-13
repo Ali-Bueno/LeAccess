@@ -1,0 +1,61 @@
+using System;
+using System.Numerics;
+
+namespace LeAccess.Accessibility.Exploration;
+
+// Which countdown beep is due on the way to the next turn, by distance along the stretch and never by time. It
+// decides only; the sounds are played elsewhere. No game types, so tests compile it.
+/// <remarks>See reference/route-trace.md.</remarks>
+internal sealed class TurnCountdown
+{
+    /// <summary>The three sounds in the order they were made: far, near, here.</summary>
+    internal const int Sounds = 3;
+    internal const int MaxBeeps = Sounds;
+    internal const int DefaultBeeps = 3;
+    internal const int MinDistanceSteps = 1, DefaultDistanceSteps = 3, MaxDistanceSteps = 10;
+
+    private Vector3? _corner;
+    // How many of this corner's beeps are spent: played, or passed before the corner was first seen.
+    private int _spent;
+
+    /// <summary>Forget the corner: guidance ended, the trace turned off or the route went away.</summary>
+    internal void Reset() => _corner = null;
+
+    /// <summary>
+    /// The sound (0 far, 1 near, 2 here) to play now, or -1. corner is the next turn and ahead how far it lies along
+    /// its stretch. A corner not seen before starts a fresh countdown, and beeps already passed for it stay silent.
+    /// Each beep fires once per corner, however the distance jitters.
+    /// </summary>
+    internal int Update(Vector3 corner, float ahead, float stepLength, int beeps, int distanceSteps)
+    {
+        beeps = Math.Clamp(beeps, 0, MaxBeeps);
+        if (beeps == 0 || !(stepLength > 0) || !float.IsFinite(ahead))
+        {
+            Reset();
+            return -1;
+        }
+        bool fresh = _corner is not { } known || ExploredMap.Horizontal(known, corner) > RouteTrace.CornerTolerance;
+        // Jitter within the tolerance is the same corner: follow it without starting over.
+        _corner = corner;
+        if (fresh) _spent = 0;
+        int due = -1, passed = 0;
+        for (int beep = 0; beep < beeps; beep++)
+        {
+            if (ahead > Threshold(beep, beeps, stepLength, distanceSteps)) break;
+            passed = beep + 1;
+            if (beep >= _spent) due = beep;
+        }
+        // When walking fast crosses several thresholds in one look, only the latest sounds.
+        if (passed > _spent) _spent = passed;
+        if (fresh) return -1;
+        return due < 0 ? -1 : Sounds - beeps + due;
+    }
+
+    /// <summary>The distance at which beep (0 first) of beeps sounds: here at the turn, the rest evenly back to the lead-in.</summary>
+    internal static float Threshold(int beep, int beeps, float stepLength, int distanceSteps)
+    {
+        float reach = RouteTrace.ReachRadius;
+        float far = Math.Max(reach, Math.Clamp(distanceSteps, MinDistanceSteps, MaxDistanceSteps) * stepLength);
+        return beeps <= 1 ? reach : reach + (far - reach) * (beeps - 1 - beep) / (beeps - 1);
+    }
+}

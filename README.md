@@ -298,7 +298,7 @@ launch; edit that file only with the game closed. The most useful ones:
 | Updates | `CheckAtStartup` | Say at startup when a newer LeAccess release exists (default on) |
 | Tooltips | `ReadKeywordExplanations` | Status-effect and keyword explanations (the "more information" tooltip) in skill and passive details (default on) |
 | Character sheet | `ReadSummaryOnOpen` | Level, life, mana and attributes read when the character sheet opens (default on) |
-| Exploration beacon | `TownFullyExplored`, `RepeatSpeed` | In towns the beacon routes to any NPC or the stash without walking there first (default on) |
+| Exploration beacon | `TownFullyExplored`, `RepeatSpeed`, `RouteTrace`, `TraceSpeechLead`, `TraceCountdownBeeps`, `TraceCountdownDistance`, `TraceCountdownVolume` | In towns the beacon routes to any NPC or the stash without walking there first (default on). `RouteTrace` (default off) speaks the route one stretch at a time; `TraceSpeechLead` is how many steps before a corner it does (default 0, at the corner). While the trace is on, up to three rising beeps (`TraceCountdownBeeps`, 0 to 3, default 3; 0 is off) count down the last steps (`TraceCountdownDistance`, default 3) to each turn at their own `TraceCountdownVolume` (0 to 200, default 100), independent of the beacon's `Volume` |
 
 ## Language
 

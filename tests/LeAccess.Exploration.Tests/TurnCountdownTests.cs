@@ -1,0 +1,107 @@
+using System.Numerics;
+using LeAccess.Accessibility.Exploration;
+using static Program;
+
+// The turn countdown: which beep is due, by distance along the stretch (reference/route-trace.md).
+internal static class TurnCountdownTests
+{
+    // A step of 2 units and a first beep 3 steps out: far at 6, near at 4, here at the reach radius (2).
+    private const float Step = 2f;
+    private const int Distance = 3;
+    private static readonly Vector3 Corner = new(0, 0, 0);
+
+    internal static void Run()
+    {
+        Thresholds();
+        WalkTowardTheCorner();
+        Jitter();
+        CornerSwitch();
+        FewerBeeps();
+        Off();
+    }
+
+    // Walks the stretch from 20 units out down to the corner in small moves; returns the sounds with where each fired.
+    private static List<(int Sound, float Ahead)> Walk(TurnCountdown countdown, Vector3 corner, float from, float to, int beeps)
+    {
+        var heard = new List<(int, float)>();
+        for (float ahead = from; ahead >= to; ahead -= 0.25f)
+            if (countdown.Update(corner, ahead, Step, beeps, Distance) is var sound and >= 0) heard.Add((sound, ahead));
+        return heard;
+    }
+
+    private static void Thresholds()
+    {
+        Near(6, TurnCountdown.Threshold(0, 3, Step, Distance), 1e-4, "far beep at the lead-in distance");
+        Near(4, TurnCountdown.Threshold(1, 3, Step, Distance), 1e-4, "near beep halfway between");
+        Near(RouteTrace.ReachRadius, TurnCountdown.Threshold(2, 3, Step, Distance), 1e-4, "here beep at the reach radius");
+        Near(RouteTrace.ReachRadius, TurnCountdown.Threshold(0, 1, Step, Distance), 1e-4, "one beep is the turn itself");
+        // A lead-in shorter than the reach cannot put a beep past the turn.
+        Near(RouteTrace.ReachRadius, TurnCountdown.Threshold(0, 3, 0.1f, 1), 1e-4, "never later than the turn");
+    }
+
+    private static void WalkTowardTheCorner()
+    {
+        var heard = Walk(new TurnCountdown(), Corner, 20, -1, 3);
+        Check(heard.Count == 3, $"three beeps on the way to the corner, heard {heard.Count}");
+        Check(heard[0].Sound == 0 && heard[1].Sound == 1 && heard[2].Sound == 2, "far, near, here in order");
+        Near(6, heard[0].Ahead, 0.25, "far fires at three steps");
+        Near(4, heard[1].Ahead, 0.25, "near fires halfway");
+        Near(RouteTrace.ReachRadius, heard[2].Ahead, 0.25, "here fires at the turn");
+    }
+
+    private static void Jitter()
+    {
+        var countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 5, 3);
+        // Backward and forward across the near threshold: nothing already heard sounds again.
+        int again = 0;
+        foreach (float ahead in new[] { 7f, 3.9f, 4.2f, 3.8f, 6.5f, 5.9f, 4.1f, 3.9f })
+            if (countdown.Update(Corner, ahead, Step, 3, Distance) >= 0) again++;
+        Check(again == 1, $"jitter refires nothing it already played (only the near beep, once, was new): {again}");
+        var corner = new Vector3(0.5f, 0, 0.5f);
+        Check(countdown.Update(corner, 1.5f, Step, 3, Distance) == 2, "here sounds once, the corner drifting within the tolerance");
+        Check(countdown.Update(corner, 3f, Step, 3, Distance) < 0 && countdown.Update(corner, 1.5f, Step, 3, Distance) < 0,
+            "stepping back and forth at the turn is silent");
+    }
+
+    private static void CornerSwitch()
+    {
+        var countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        // The route now has another next corner, 8 units out: its countdown starts afresh.
+        var other = new Vector3(30, 0, 0);
+        Check(countdown.Update(other, 8, Step, 3, Distance) < 0, "a new corner is silent when first seen");
+        var heard = Walk(countdown, other, 8, -1, 3);
+        Check(heard.Count == 3 && heard[0].Sound == 0 && heard[2].Sound == 2, "the new corner counts down from the start");
+        // A corner first seen already inside the far and near distances: those do not play late, only here.
+        var late = new Vector3(60, 0, 0);
+        Check(countdown.Update(late, 3, Step, 3, Distance) < 0, "beeps already passed for a new corner do not play late");
+        var rest = Walk(countdown, late, 3, -1, 3);
+        Check(rest.Count == 1 && rest[0].Sound == 2, "only the beep still ahead sounds for it");
+        // Reset forgets the corner, so the same one counts down again.
+        countdown.Reset();
+        Check(countdown.Update(late, 3, Step, 3, Distance) < 0 && Walk(countdown, late, 3, -1, 3).Count == 1,
+            "after a reset the corner is new again: seen inside the range, only here is left");
+    }
+
+    private static void FewerBeeps()
+    {
+        var two = Walk(new TurnCountdown(), Corner, 20, -1, 2);
+        Check(two.Count == 2 && two[0].Sound == 1 && two[1].Sound == 2, "two beeps use near then here");
+        Near(Distance * Step, two[0].Ahead, 0.25, "two beeps: the first at the lead-in distance");
+        var one = Walk(new TurnCountdown(), Corner, 20, -1, 1);
+        Check(one.Count == 1 && one[0].Sound == 2, "one beep is here");
+        Near(RouteTrace.ReachRadius, one[0].Ahead, 0.25, "one beep sounds at the turn");
+    }
+
+    private static void Off()
+    {
+        Check(Walk(new TurnCountdown(), Corner, 20, -1, 0).Count == 0, "zero beeps is silent");
+        var countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 7, 3);
+        Check(countdown.Update(Corner, 3, Step, 0, Distance) < 0, "turned off mid-walk: silent");
+        // Turned on again, the corner counts as new: what is already passed stays silent, then here sounds.
+        Check(countdown.Update(Corner, 3, Step, 3, Distance) < 0, "turned back on, passed beeps do not play late");
+        Check(countdown.Update(Corner, 1.5f, Step, 3, Distance) == 2, "and here still sounds at the turn");
+    }
+}

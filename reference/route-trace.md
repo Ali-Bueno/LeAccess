@@ -1,7 +1,7 @@
 # Route trace (turn-by-turn speech and turn countdown)
 
-Fork issue: ATGillespie25/LeAccess#11. Status: speech built 2026-12-13 (phase one) and covered by tests, not yet heard
-in game; the countdown is not built.
+Fork issue: ATGillespie25/LeAccess#11. Status: speech (phase one) and countdown (phase two) built 2026-12-13 and
+covered by tests, not yet heard in game; the countdown's defaults are untuned until heard.
 
 The trace speaks the beacon's route one stretch at a time as the player walks, and an optional countdown sound marks
 the approach to each turn. It's an alternative or companion to the beacon's pings. Pings carry direction mostly
@@ -50,9 +50,25 @@ Repeat query: a chord of its own, mod button + R2 on the pad and Ctrl+Numpad 0 o
 
 ## Countdown
 
-There are evenly spaced beeps on the way to each corner, each higher in pitch than the one before, so that the last
-one means "turn now" even when heard with one ear. They fire by distance, not time: if the player stops, they stop.
-The sound is distinct from the beacon ping and is made with the mod's NAudio synthesis.
+Up to three beeps on the way to each corner, each higher in pitch than the one before, so that the last one means
+"turn now" even when heard with one ear. They fire by distance, not time: if the player stops, they stop. The sounds
+are three bundled one-shots, `turn-far.wav`, `turn-near.wav` and `turn-here.wav` (0.1 s, mono, 48 kHz, 16-bit,
+original recordings from a modular synthesizer, provenance in `Sounds/provenance.json`), played centred through the
+mod's NAudio output.
+
+- Distance. The countdown reads how far the next corner lies ahead along its stretch, the same `RouteTrace.Ahead`
+  the speech uses, from the trace's held corners (only when there are more than two, so the next corner is a turn
+  and not the destination). The last beep, "here", fires at the reach radius, the same reach the speech uses at lead
+  0. The earlier ones are spaced evenly back from it to `TraceCountdownDistance` steps (never closer than the reach
+  radius).
+- Which files. With three beeps all three play: far, near, here. With fewer the last files are used, so the final
+  beep is always `turn-here`: two beeps are near and here, one beep is here.
+- Once per corner. Each beep fires once for a corner, so distance jitter backward never refires it. A corner is the
+  same corner while it stays within the trace's corner tolerance, so re-plans that nudge it keep the count. A corner
+  the countdown has not seen before starts a fresh count, and the beeps whose distance is already behind it count as
+  spent and do not play late. Walking fast across several distances in one look plays only the latest beep.
+- Resets. Turning the trace off, losing the route, a release or a new guidance, or turning the beeps to 0, forgets the
+  corner. After that the next corner seen is new.
 
 ## Settings (`[Exploration beacon]`)
 
@@ -63,12 +79,16 @@ default, because it's an optional mode.
 | --- | --- | --- |
 | `RouteTrace` | off | speak the route stretch by stretch |
 | `TraceSpeechLead` | 0 steps | how far before a corner its stretch is spoken; 0 is at the corner |
-| `TraceCountdownBeeps` | to be decided when tuned by ear | beeps before each corner; 0 turns the countdown off |
-| `TraceCountdownDistance` | to be decided when tuned by ear | steps before the corner that the first beep plays |
+| `TraceCountdownBeeps` | 3 (0 to 3) | beeps before each corner; 0 turns the countdown off |
+| `TraceCountdownDistance` | 3 steps (1 to 10) | steps before the corner that the first beep plays |
+| `TraceCountdownVolume` | 100 (0 to 200) | percent of the beeps' own volume |
 
-Until the countdown exists, the speech plays at the corner by default.
+The countdown runs only while `RouteTrace` is on. Its volume and its output are its own: the beacon's `Volume` at 0
+leaves it audible. It is scaled by the master volume at the output like every mod sound, and the three sounds have
+glossary entries (`TurnFar`, `TurnNear`, `TurnHere`) with "Listen" previews on the beacon page, played at the
+countdown volume. The defaults are unratified until heard.
 
-## Implementation (phase one: speech)
+## Implementation
 
 `RouteTrace` (`Exploration/RouteTrace.cs`) holds the trace's logic and uses no game types, so
 `LeAccess.Exploration.Tests` compiles it directly. `TraceView` carries what it measures with: the camera's forward and
@@ -98,10 +118,11 @@ How it decides, in order:
   first time `Corners` throws or returns nothing in a guidance; later failures in that guidance stay silent.
 
 Repeat query: mod button + R2 or Ctrl+Numpad 0 answers with `RouteTrace.Answer` (called by
-`ExplorationBeacon.StretchNow`), the due stretch with the steps left on it ("right 8 steps"). It works whenever the
+`ExplorationBeacon.StretchNow`), the due stretch with the steps left on it ("right 8 steps"), never fewer than one
+("right 1 step"). It works whenever the
 beacon is locked with a route, with the trace on or off, and straightens the beacon's current path afresh (one
 `ExploredMap.Corners` call) instead of using the trace's held corners. With no lock or no route it says
-`exploration.trace.no_route`; if straightening fails, `exploration.trace.unavailable`. It interrupts, being a direct
+`exploration.trace.no_route` (also when the route has no direction to give at all, such as a lone corner under the player); if straightening fails, `exploration.trace.unavailable`. It interrupts, being a direct
 query. While the mod button is held the game's R2 binding is switched off (it is ability 5), the trigger's own
 Rewired element included, because a trigger is an axis element and the button suppression skips those
 (`ExplorationInput.RightTriggerElement`). Not yet confirmed in game: that the template's R2 resolves to the pad
@@ -109,7 +130,17 @@ element and that the ability stays quiet.
 
 Settings: `RouteTrace` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
 menu's beacon page, keys `menu.option.beacon_route_trace` and `menu.option.beacon_trace_lead`. The beacon's `Volume`
-doesn't affect the trace.
+doesn't affect the trace. The countdown's keys are `menu.option.beacon_trace_beeps`, `beacon_trace_distance` and
+`beacon_trace_volume`, with `menu.value.beeps_off` for 0 beeps and `sound.TurnFar`, `sound.TurnNear` and
+`sound.TurnHere`.
+
+Countdown code. `TurnCountdown` (`Exploration/TurnCountdown.cs`, no game types) decides which beep is due:
+`Update(corner, ahead, stepLength, beeps, distanceSteps)` returns the sound index (0 far, 1 near, 2 here) or -1.
+`RouteTrace.TryNextTurn` gives it the held route's next turn and its distance. `TurnCountdownAudio` loads the three
+embedded one-shots (`Sounds\*.wav` is embedded by the project, resource names `LeAccess.Sounds.turn-*.wav`), builds
+centred stereo at the volume and plays it on its own `RadarAudioOutput` ("Turn countdown"); the beacon queues a beep
+from `UpdateTrace` and the audio plays it each frame next to `BeaconAudio.Play`. A newer beep replaces one still
+waiting. Each beep logs `[Route trace] countdown sound=N ahead=.. turn=x,z`.
 
 Log lines, all `[Route trace]`:
 
@@ -131,11 +162,15 @@ Tests, in `tests/LeAccess.Exploration.Tests/RouteTraceTests.cs`:
 
 - `WalkTheU` walks the Burning Forest U with a real `BeaconState` re-planning from the player, and hears down, right
   and up once each.
+- `TurnCountdownTests.cs` walks toward a corner and hears far, near and here once each at the right distances; jitter
+  and a drifting corner refire nothing; a corner switch resets the count and beeps already passed don't play late;
+  two and one beeps use the last files; zero beeps is silent.
 - `JoinedStretches`, `SameDirectionReplan`, `NewDirectionMidLeg` (one speech, after the grace period), `CornerJitter`
   (corners moved up to a cell, a sideways drift between plans and a one-plan stray route stay silent),
   `TargetSwitch`, `SpeechLead`, `FloorChange`, `Unavailable` and `Repeat`.
 
-Not yet verified in game: whether a stretch spoken a cell before the corner feels like "at the corner" at running
+Not yet verified in game: whether the countdown's distances and default of three beeps feel right at running speed,
+whether the 0.1 s sounds are loud enough at 100 against combat audio, whether a stretch spoken a cell before the corner feels like "at the corner" at running
 speed, how `Corners` costs at the 0.4 s cadence (see the `corners` log lines), and grace-period latency after a wrong
 turn.
 
@@ -160,5 +195,9 @@ turn.
   a new corner in the direction last spoken is silent. Merging by direction can split or join stretches between
   re-plans when a segment sits on a sector boundary; position identity plus the same-direction rule keeps that
   quiet. A true turn always changes direction. Unratified.
+- The countdown has its own volume and output, because the beacon's `Volume` at 0 is the setup the trace is meant for.
+  The beep distances are spaced between the reach radius and `TraceCountdownDistance` steps. Unratified.
+- The repeat query never says "no route" when a route exists; under one step left it reads as one step.
+  Ratified 2026-12-13.
 - The repeat press answers with the trace only while the selected entry is the guidance target. Otherwise browsing
   the scanner during guidance would lose its repeat. Unratified.

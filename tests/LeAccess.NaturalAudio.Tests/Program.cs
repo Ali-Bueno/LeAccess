@@ -55,8 +55,9 @@ else
     var assembly = typeof(NaturalCueBank).Assembly;
     Check(assembly.GetManifestResourceNames().Where(n => !n.Contains(".Loops.") && n.EndsWith(".wav")).OrderBy(n => n)
         .SequenceEqual(new[] { "LeAccess.Sounds.discovery.wav", "LeAccess.Sounds.inside_unexplored_room.wav",
-            "LeAccess.Sounds.low_life_start.wav" }),
-        "No root recording duplicates a loop");
+            "LeAccess.Sounds.low_life_start.wav", "LeAccess.Sounds.turn-far.wav", "LeAccess.Sounds.turn-here.wav",
+            "LeAccess.Sounds.turn-near.wav" }),
+        "No root recording duplicates a loop (the turn countdown one-shots ship there too)");
     foreach (var (kind, name, seconds) in new[] { (NaturalCueKind.Gold, "gold", NaturalCueBank.GoldSeconds),
         (NaturalCueKind.Equipment, "equipment", NaturalCueBank.EquipmentSeconds),
         (NaturalCueKind.Chest, "chest", NaturalCueBank.ContainerSeconds),
