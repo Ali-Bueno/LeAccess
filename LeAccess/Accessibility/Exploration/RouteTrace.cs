@@ -35,6 +35,9 @@ internal sealed class RouteTrace
     private Vector3? _spokenTurn;
     // A corner the trace has spoken past stays reached, so stepping back from it does not speak the old stretch.
     private Vector3? _reached;
+    // Where the player was when the held route's next corner first became the next one: the countdown joins stretches
+    // from here, so the player's bearing to a near corner does not decide whether it is a turn.
+    private Vector3? _stretchFrom;
     private double? _mismatchSince;
     private bool _unavailableSaid, _waiting;
     // Fold decisions, one per short-stretch corner: made the first time its stretch is seen, kept until the route
@@ -68,7 +71,7 @@ internal sealed class RouteTrace
     {
         if (key == null) return null;
         if (key != _key) Start(key);
-        if (fresh != null) Plan(fresh, now);
+        if (fresh != null) Plan(fresh, now, view);
         string said = _corners.Count < 2 ? null : Announce(player, view, text);
         if (_answeredKey == null) return said;
         if (said != null && _answeredKey == key)
@@ -148,7 +151,10 @@ internal sealed class RouteTrace
         corner = default;
         ahead = 0;
         if (_corners.Count <= 2) return false;
-        var run = Stretch(player, 1, view);
+        // Joined from where the player was when this corner became the next one, not from the live player: walking
+        // beside the line, the bearing to a near corner can fall in the next stretch's sector, which would move the
+        // count to the corner after, or end it, just before the turn.
+        var run = Stretch(_stretchFrom ?? _corners[0], 1, view);
         if (run.Last < 0) return false;
         int segment = 1;
         if (Folds(player, run, view, out var next))
@@ -192,30 +198,39 @@ internal sealed class RouteTrace
     {
         _corners.Clear();
         _spokenDirection = null;
-        _spokenTurn = _reached = null;
+        _spokenTurn = _reached = _stretchFrom = null;
         _mismatchSince = null;
         _unavailableSaid = _waiting = false;
         _folds.Clear();
     }
 
+    // What a re-plan did to the held route: nothing, a corner passed, or a changed route. The counters and the fold
+    // decisions follow these events; _cause is only the label the next speech is logged with.
+    private enum Change { None, Passed, Rerouted }
+
     // Fresh corners matching the held ones from the same point change nothing; from further along, a corner was
-    // passed; not matching, the route changed, once the difference outlasts the grace period.
-    private void Plan(IReadOnlyList<Vector3> fresh, double now)
+    // passed; not matching, the route changed, once the difference outlasts the grace period. Two routes match by
+    // their turns, or failing that by their corners: a corner that splits a stretch without changing its spoken
+    // direction is grid noise of the straightening, not a different route, and walking past it passes no turn.
+    private void Plan(IReadOnlyList<Vector3> fresh, double now, TraceView view)
     {
         if (fresh.Count < 2) return;
         _waiting = false;
         if (_corners.Count == 0)
         {
-            Accept(fresh, _cause);
+            Accept(fresh, Change.None);
             return;
         }
-        int from = MatchFrom(fresh);
+        // By turns first, so a bend coming or going is neither a pass nor a change; by corners when a stretch on a
+        // sector boundary makes a corner a turn in one plan and not the other.
+        int from = MatchFrom(Turns(_corners, view), Turns(fresh, view));
+        if (from < 1) from = MatchFrom(_corners, fresh);
         if (from >= 1)
         {
             if (_mismatchSince is { } since)
                 Log(Invariant($"suppressed reason=mismatch-cleared after={now - since:F2}s"));
             _mismatchSince = null;
-            Accept(fresh, from > 1 ? "passed" : _cause);
+            Accept(fresh, from > 1 ? Change.Passed : Change.None);
             return;
         }
         if (_mismatchSince is not { } first)
@@ -225,31 +240,63 @@ internal sealed class RouteTrace
             return;
         }
         if (now - first < MismatchGraceSeconds) return;
-        Log(Invariant($"route changed after={now - first:F2}s corners={fresh.Count} was={_corners.Count}"));
+        Log(Invariant($"route changed after={now - first:F2}s corners={fresh.Count} was={_corners.Count} held={Points(_corners)} fresh={Points(fresh)}"));
         _mismatchSince = null;
-        Accept(fresh, "reroute");
+        Accept(fresh, Change.Rerouted);
     }
 
-    private void Accept(IReadOnlyList<Vector3> fresh, string cause)
+    private void Accept(IReadOnlyList<Vector3> fresh, Change change)
     {
-        if (cause == "passed") Passes++;
-        else if (cause == "reroute") Reroutes++;
-        // A changed route is decided afresh; a passed corner's decision is no longer needed.
-        if (cause == "reroute") _folds.Clear();
-        else if (cause == "passed") _folds.RemoveAll(decision => !Holds(fresh, decision.Corner));
+        if (change == Change.Passed)
+        {
+            Passes++;
+            _cause = "passed";
+        }
+        else if (change == Change.Rerouted)
+        {
+            Reroutes++;
+            _cause = "reroute";
+        }
+        // A decision is kept while its stretch is still on the route, so a stretch first seen long stays unfolded
+        // however near its corner the player is when the route is replaced.
+        if (change != Change.None) _folds.RemoveAll(decision => !Holds(fresh, decision));
+        if (_corners.Count < 2 || !Same(_corners[1], fresh[1])) _stretchFrom = fresh[0];
         _corners.Clear();
         _corners.AddRange(fresh);
-        _cause = cause;
     }
 
-    // Where the fresh corners after the player line up with the held ones; -1 when they do not.
-    private int MatchFrom(IReadOnlyList<Vector3> fresh)
+    // Where the fresh points after the player line up with the held ones; -1 when they do not.
+    private static int MatchFrom(IReadOnlyList<Vector3> held, IReadOnlyList<Vector3> fresh)
     {
-        int from = _corners.Count - fresh.Count + 1;
+        int from = held.Count - fresh.Count + 1;
         if (from < 1) return -1;
         for (int index = 1; index < fresh.Count; index++)
-            if (!Same(fresh[index], _corners[from + index - 1])) return -1;
+            if (!Same(fresh[index], held[from + index - 1])) return -1;
         return from;
+    }
+
+    // The route's start, the corners where the spoken direction changes, and its end: corners between two segments in
+    // one direction are left out, as RouteLegs.From joins those segments.
+    private static List<Vector3> Turns(IReadOnlyList<Vector3> corners, TraceView view)
+    {
+        var turns = new List<Vector3> { corners[0] };
+        string direction = null;
+        for (int index = 1; index < corners.Count; index++)
+        {
+            string heading = GuidanceGeometry.Direction(corners[index] - corners[index - 1], view.Forward, view.Right);
+            if (heading == null) continue;
+            if (direction != null && heading != direction) turns.Add(corners[index - 1]);
+            direction = heading;
+        }
+        if (corners.Count > 1) turns.Add(corners[^1]);
+        return turns;
+    }
+
+    private static string Points(IReadOnlyList<Vector3> points)
+    {
+        var parts = new string[points.Count];
+        for (int index = 0; index < points.Count; index++) parts[index] = Invariant($"{points[index].X:F1},{points[index].Z:F1}");
+        return string.Join(" ", parts);
     }
 
     private string Announce(Vector3 player, TraceView view, ExplorationText text)
@@ -365,10 +412,16 @@ internal sealed class RouteTrace
         return null;
     }
 
-    private static bool Holds(IReadOnlyList<Vector3> corners, Vector3 corner)
+    // Whether the stretch a decision was made for is still on the route: its corner, and later the one after it (a
+    // bend may have come between them).
+    private static bool Holds(IReadOnlyList<Vector3> corners, FoldDecision decision)
     {
+        int corner = -1;
         for (int index = 1; index < corners.Count; index++)
-            if (Same(corners[index], corner)) return true;
+        {
+            if (corner < 0 && Same(corners[index], decision.Corner)) corner = index;
+            else if (corner > 0 && Same(corners[index], decision.After)) return true;
+        }
         return false;
     }
 

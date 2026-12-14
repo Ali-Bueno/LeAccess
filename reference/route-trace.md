@@ -27,6 +27,11 @@ it already holds.
   further along, the player has passed a corner. If they don't match, the route has changed. A mismatch must persist
   for a short grace period before it counts, so that grid noise when straightening corners doesn't sound like a
   change.
+- Routes are compared by their turns first: the corners where the spoken direction changes, with corners between two
+  segments in one direction left out, as the speech joins those segments. So a bend that comes and goes between plans
+  without changing the direction to walk is neither a route change nor a passed corner. When that comparison fails the
+  corners are compared one by one, since a segment on a sector boundary can make a corner a turn in one plan and not
+  the next. Only a real pass or route change counts as one; a plan that matches from the same point counts as nothing.
 
 ## Speech
 
@@ -75,7 +80,9 @@ mod's NAudio output.
 
 - Which corner. The countdown counts to the end of the stretch that is spoken: the corner where the direction
   changes, with same-direction segments joined and a folded jog skipped, so it is silent at bends the speech passes
-  over and its last beep means "turn now". When that stretch runs to the destination there is no countdown: the
+  over and its last beep means "turn now". The segments are joined from where the player was when the corner became
+  the next one, not from the live player: walking beside the line, the bearing to a near corner can fall in the next
+  stretch's sector, which moved the count to the corner after (or ended it) just before the turn. When that stretch runs to the destination there is no countdown: the
   destination is not a turn. The last turn before arrival is a turn, though: its count runs as any other, and its
   here beep sounds under the reached rule below when the corner leaves the route. It ignores the speech lead, so with a lead the next stretch is spoken early and the count
   still runs to the corner.
@@ -118,8 +125,8 @@ as nothing follows it. The countdown follows the fold: a folded jog's corner get
 end of the stretch that is actually spoken. A kept (blocked) short stretch keeps its countdown.
 
 The decision is made once per stretch, the first time it is seen, and kept by its corner (the corner ending the
-stretch and the one after it, matched within the corner tolerance) until the route changes (a reroute or a new
-guidance). So a line test that flickers near a wall's end cannot speak the jog and the next stretch by turns, and
+stretch and the one after it, matched within the corner tolerance) for as long as that stretch is on the route, across
+passed corners and route changes alike; a new guidance forgets them all. So a line test that flickers near a wall's end cannot speak the jog and the next stretch by turns, and
 the fold holds when the player reaches the jog's corner. A stretch first seen four steps or longer is recorded as not
 folding, so walking up to an ordinary corner does not turn it into a jog: its next stretch is still spoken at the
 corner and its countdown keeps the "here" beep. Reroutes are covered: the player is off the held
@@ -221,8 +228,9 @@ Log lines, all `[Route trace]`:
   means the beacon's re-plan dropped the corner before the player came level with it.
 - `repeat text=..` for each repeat answer.
 - `spoke reason=unavailable` for the one "Trace unavailable" of a guidance.
-- `held reason=mismatch`, `route changed after=..s` and `suppressed reason=mismatch-cleared after=..s` for the grace
-  period.
+- `held reason=mismatch`, `route changed after=..s corners=N was=N held=x,z .. fresh=x,z ..` and
+  `suppressed reason=mismatch-cleared after=..s` for the grace period. `held` and `fresh` list the held and the new
+  corners, so a log shows what changed.
 - `suppressed reason=same-direction cause=.. direction=..`, `suppressed reason=under-one-step` and
   `suppressed reason=no-route` (once while the beacon has no route) for deliberate silences.
 - `ended reason=..` when guidance ends, is retargeted (`new-guidance`) or the trace is turned off.
@@ -255,6 +263,11 @@ Tests, in `tests/LeAccess.Exploration.Tests/RouteTraceTests.cs`:
   once; a long stretch walked up to its corner is never line-tested) and `AnsweredStart` (the R2 drop is forgotten
   after waiting, a failed straightening or a release).
 - `TurnCountdownTests.Outcomes`: played and not-played beeps and the once-a-session unavailable speech.
+- Replays of the third live session (`Replay`): `StraightChurn` (a straight route gains and loses a same-direction
+  corner every four plans while it is walked: no route change, no pass, nothing spoken), `ChurnWalk` (a route change,
+  then churn on the stretch to a turn whose line clears 4.5 units out, as on open ground: one reroute counted, each turn
+  spoken at its corner with far, near and here, no fold decided on the approach) and `BesideTheLine` (walking a body
+  width beside the line toward a 45-degree turn: far, near and here, none dropped).
 
 Not yet verified in game: whether the countdown's distances and default of three beeps feel right at running speed,
 whether the 0.1 s sounds are loud enough at 100 against combat audio, whether a stretch spoken a cell before the corner feels like "at the corner" at running
@@ -318,3 +331,25 @@ turn.
   about four steps early and losing its "here" beep. Decided 2026-12-13. Not yet seen in play.
 - The countdown counts to the end of the spoken stretch (where the direction changes, after folding), never to the
   destination, and independently of the speech lead. Decided 2026-12-13. Not yet seen in play.
+- Third live session, 2026-12-13 (town and one zone after the three review fixes): no turn was spoken as `corner`,
+  `route changed` came ten times in short walks (mostly `corners=3 was=2` and back), `kept-short` for one corner was
+  logged nine times in a row, and countdowns started at near or here. Causes found and fixed the same day:
+  - Every plan matching from the same point re-applied the last speech label as an event, so after one reroute every
+    0.4 s plan counted as another reroute (after a pass, as another pass). The label is old; 54e36b9 made it clear the
+    fold decisions on each "reroute" and a73c568 made it gate the reached-at-replan here beep. After one route change
+    the fold was decided again every plan, so a stretch walked up to an open corner folded about four steps out and its
+    turn was spoken early as `reroute`; the nine `kept-short` lines; and `passed` never held, so no here played after a
+    reroute. Now a plan counts only as nothing, a pass or a route change, and the label changes only with an event.
+  - The churn was a bend coming and going. Routes are now compared by their turns first (see Routing), so a
+    same-direction bend is no route change.
+  - 54e36b9 joined the countdown's stretch from the live player, whose bearing to a near corner can fall in the next
+    stretch's sector when walking beside the line; the count jumped to the next corner or ended (`countdown skipped
+    reason=route-ended` straight after a reroute in the log) and its here beep was dropped. It now joins from where
+    the player was when the corner became the next one.
+  - Fold decisions now survive a route change for as long as their stretch is on the route, instead of all being
+    cleared.
+  Replayed on the earlier commits: the early `reroute` speech of a turn after a route change was there at 980016e too
+  (it re-decided the fold every tick, so an open corner folded on the approach with or without churn), and the counter
+  inflation was there since phase one, harmless until 54e36b9 used it. The dropped here beside the line came with
+  54e36b9; a73c568 hid it (it sounded here for any vanished corner) and 0c5457e brought it back. Not yet heard in
+  play.

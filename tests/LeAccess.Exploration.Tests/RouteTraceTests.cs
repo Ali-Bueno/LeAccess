@@ -48,6 +48,9 @@ internal static class RouteTraceTests
         FoldOntoTheDestination();
         AnsweredStart();
         FlickeringLine();
+        StraightChurn();
+        ChurnWalk();
+        BesideTheLine();
     }
 
     private static string Leg(string direction, int steps) =>
@@ -560,6 +563,125 @@ internal static class RouteTraceTests
             if (walk.Update("a", null, At(0, z), 0.1, View, Text) != null) heardAt.Add(12 + z);
         Check(heardAt.Count == 1 && heardAt[0] <= RouteTrace.ReachRadius, $"the next stretch is spoken at the corner, not 4 steps out ({string.Join(",", heardAt)})");
         Check(asked == 0, $"a stretch first seen long is never line-tested ({asked})");
+    }
+
+    // A replayed walk: the player moves through the points in 0.3-unit moves every 50 ms, and every 0.4 s the beacon's
+    // straightened route is the route left ahead (a corner within the reach radius dropped, as Corners does), switched
+    // to another route from plan rerouteAt, with whatever churn makes of it. Collects the speech with its logged reason,
+    // every beep and every dropped countdown.
+    private sealed record Replayed(List<string> Spoken, List<string> Reasons, List<Beep> Beeps, List<Vector3> Skips, List<string> Log, RouteTrace Trace);
+
+    private static Replayed Replay(Func<Vector3, Vector3, bool> clear, Vector3[] route, Vector3[] reroute, int rerouteAt,
+        Func<int, Vector3, List<Vector3>, List<Vector3>> churn, params Vector3[] through)
+    {
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add, clear);
+        var result = new Replayed(new List<string>(), new List<string>(), new List<Beep>(), new List<Vector3>(), log, trace);
+        var countdown = new TurnCountdown();
+        _seenPasses = _seenReroutes = 0;
+        var left = route.Skip(1).ToList();
+        double now = 0, planned = 0;
+        int plans = 0;
+        var player = route[0];
+        void Look(IReadOnlyList<Vector3> fresh)
+        {
+            if (trace.Update("a", fresh, player, now, View, Text) is { } said)
+            {
+                result.Spoken.Add(said);
+                string line = log.Last(entry => entry.Contains("spoke reason="));
+                result.Reasons.Add(line.Substring(line.IndexOf("reason=") + 7).Split(' ')[0]);
+            }
+            Listen(trace, countdown, player, result.Beeps);
+            if (countdown.TakeSkip() is { } skip) result.Skips.Add(skip.Corner);
+        }
+        Look(route);
+        foreach (var to in through)
+        {
+            var from = player;
+            int moves = (int)MathF.Ceiling(Vector3.Distance(from, to) / 0.3f);
+            for (int move = 1; move <= moves; move++)
+            {
+                now += 0.05;
+                player = Vector3.Lerp(from, to, (float)move / moves);
+                while (left.Count > 1 && ExploredMap.Horizontal(left[0], player) <= RouteTrace.ReachRadius) left.RemoveAt(0);
+                List<Vector3> fresh = null;
+                if (now - planned >= BeaconState.RouteRefreshSeconds - 1e-9)
+                {
+                    planned = now;
+                    if (reroute != null && plans == rerouteAt) left = reroute.ToList();
+                    fresh = churn(plans++, player, left.Prepend(player).ToList());
+                }
+                Look(fresh);
+            }
+        }
+        return result;
+    }
+
+    // The line test for corners whose inside is open ground: the line past a corner clears once the player is within
+    // 4.5 units of it, so a stretch walked up to its corner would become a jog if it were decided again there.
+    private static Func<Vector3, Vector3, bool> OpenCorners(Vector3[] route) => (player, to) =>
+    {
+        int index = Array.FindIndex(route, corner => Near(corner, to));
+        return index >= 2 && ExploredMap.Horizontal(player, route[index - 1]) <= 4.5f;
+    };
+
+    // The live churn (route-trace.md, the third live session): a straight route gains and loses a corner that splits
+    // it without changing its direction, every few plans, while the player walks it. That is the same route: no route
+    // change, no speech after the start, nothing counted as a reroute or a pass.
+    private static void StraightChurn()
+    {
+        Vector3[] route = { At(0, 0), At(0, -40) };
+        var replay = Replay(null, route, null, 0, (plan, player, fresh) =>
+        {
+            // Bursts of four plans outlast the grace period, as the live "corners=3 was=2" pairs did.
+            if (plan / 4 % 2 == 1 && player.Z > -21) fresh.Insert(1, At(0.8f, -25));
+            return fresh;
+        }, At(0, -38));
+        Check(replay.Trace.Reroutes == 0 && !replay.Log.Any(line => line.Contains("route changed")),
+            $"a same-direction corner coming and going is no route change ({string.Join(" / ", replay.Log.Where(line => line.Contains("route changed")))})");
+        Check(replay.Spoken.Count == 1, $"nothing is spoken after the start ({string.Join(" | ", replay.Spoken)})");
+        Check(replay.Trace.Passes == 0, $"a churn corner is never a passed corner ({replay.Trace.Passes} passes)");
+    }
+
+    // The live session's walk, replayed: the route changes once early on, then the stretch to the first turn gains and
+    // loses a same-direction corner while the player walks it, and the line past each turn clears 4.5 units before it
+    // (open ground, as in town). Each turn is spoken at its corner, counted far, near and here, and its fold decided
+    // once. Before the fix every re-plan after the route change counted as another reroute: the fold was decided anew
+    // on each, the turn folded 4 steps early and was spoken as a reroute, and its here beep was dropped.
+    private static void ChurnWalk()
+    {
+        Vector3[] first = { At(0, 0), At(-14, -2), At(-14, -30) };
+        Vector3[] route = { At(0, -2), At(0, -24), At(14, -24), At(14, -40) };
+        var replay = Replay(OpenCorners(route), first, route.Skip(1).ToArray(), 1, (plan, player, fresh) =>
+        {
+            // From the second plan the beacon routes the other way; the stretch down gains and loses a corner.
+            if (plan / 4 % 2 == 1 && player.Z > -9 && player.X < 1) fresh.Insert(1, At(0.8f, -14));
+            return fresh;
+        }, At(0, -2), At(0, -24), At(14, -24), At(14, -40));
+        var reasons = string.Join(" ", replay.Reasons.Zip(replay.Spoken, (reason, said) => $"{reason}:{said}"));
+        Check(replay.Trace.Reroutes == 1, $"one route change, however long the churn ({replay.Trace.Reroutes} reroutes)");
+        Check(replay.Spoken.Count == 4 && replay.Reasons[1] == "reroute" && replay.Spoken[2] == Leg("right", 14) && replay.Spoken[3] == Leg("down", 16),
+            $"the start, the changed route, then each turn once ({reasons})");
+        Check(replay.Reasons.Skip(2).All(reason => reason == "corner"), $"both turns are spoken at their corners ({reasons})");
+        foreach (var turn in new[] { route[1], route[2] })
+            Check(replay.Beeps.Where(beep => Near(beep.Corner, turn)).Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }),
+                $"far, near and here for the turn at {turn.X},{turn.Z} ({Heard(replay.Beeps)})");
+        Check(!replay.Skips.Any(skip => Near(skip, route[1]) || Near(skip, route[2])), $"no countdown to a turn is dropped ({replay.Skips.Count} skips)");
+        Check(replay.Log.Count(line => line.Contains("kept-short") || line.Contains("folded")) == 0,
+            $"no stretch walked up to its corner is decided again as a jog ({string.Join(" / ", replay.Log.Where(line => line.Contains("kept-short") || line.Contains("folded")))})");
+    }
+
+    // Walking a body width beside the line toward a 45-degree turn, the player's own bearing to the corner falls in the
+    // next stretch's sector a few steps out. The countdown still counts to that corner: far, near and here, none dropped.
+    private static void BesideTheLine()
+    {
+        Vector3[] route = { At(0, 0), At(0, -24), At(10, -34), At(10, -50) };
+        var replay = Replay(null, route, null, 0, (_, _, fresh) => fresh, At(-1.2f, -2), At(-1.2f, -23.5f), At(10, -34), At(10, -50));
+        var turn = route[1];
+        Check(replay.Beeps.Where(beep => Near(beep.Corner, turn)).Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }),
+            $"far, near and here for the turn walked beside ({Heard(replay.Beeps)})");
+        Check(!replay.Skips.Any(skip => Near(skip, turn)), "its countdown is not dropped");
+        Check(replay.Spoken.Count == 3 && replay.Reasons[1] == "corner", $"the turn is spoken at its corner ({string.Join(" | ", replay.Reasons)})");
     }
 
     // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.
