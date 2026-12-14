@@ -14,13 +14,34 @@ internal sealed class TurnCountdown
     internal const int DefaultBeeps = 3;
     internal const int MinDistanceSteps = 1, DefaultDistanceSteps = 9, MaxDistanceSteps = 30;
 
+    // The fastest the player is taken to run, in units a second. A corner the player reached can vanish from the route
+    // at a re-plan up to one interval after the last tick that measured it, so a corner last measured within the reach
+    // radius plus this travel was reached; further out it was cut early. An estimate, not yet checked in play.
+    internal const float FastestWalkSpeed = 8f;
+    /// <summary>How far from a corner its last measurement may be for the corner to count as reached when it vanishes.</summary>
+    internal const float ReachedAtReplan = RouteTrace.ReachRadius + FastestWalkSpeed * (float)BeaconState.RouteRefreshSeconds;
+
     private Vector3? _corner;
+    private float _ahead;
     // How many of this corner's beeps are spent: played, or passed before the corner was first seen.
     private int _spent, _beeps;
     private Skip? _skip;
 
     /// <summary>A countdown dropped before its last beep: the corner it counted toward and the sound that never played.</summary>
     internal readonly record struct Skip(Vector3 Corner, int Sound);
+
+    /// <summary>A "here" beep played for a corner that left the route as the player reached it, and where it was last measured.</summary>
+    internal readonly record struct Reached(Vector3 Corner, float Ahead);
+
+    private Reached? _reached;
+
+    /// <summary>The corner whose "here" beep the last Update returned because the corner vanished at a re-plan; null otherwise. Once.</summary>
+    internal Reached? TakeReached()
+    {
+        var reached = _reached;
+        _reached = null;
+        return reached;
+    }
 
     /// <summary>The countdown dropped since the last call, once; null when none. For the log only.</summary>
     internal Skip? TakeSkip()
@@ -56,10 +77,20 @@ internal sealed class TurnCountdown
             _corner = null;
             return -1;
         }
+        _reached = null;
         bool fresh = _corner is not { } known || ExploredMap.Horizontal(known, corner) > RouteTrace.CornerTolerance;
+        int arrived = -1;
+        if (fresh && _corner is { } gone && _spent < _beeps && _ahead <= ReachedAtReplan)
+        {
+            // The old corner left the route with the player at it: reached, so its last beep sounds now.
+            arrived = Sounds - 1;
+            _reached = new Reached(gone, _ahead);
+            _spent = _beeps;
+        }
         if (fresh) NoteSkip();
         // Jitter within the tolerance is the same corner: follow it without starting over.
         _corner = corner;
+        _ahead = ahead;
         _beeps = beeps;
         if (fresh) _spent = 0;
         int due = -1, passed = 0;
@@ -71,7 +102,7 @@ internal sealed class TurnCountdown
         }
         // When walking fast crosses several thresholds in one look, only the latest sounds.
         if (passed > _spent) _spent = passed;
-        if (fresh) return -1;
+        if (fresh) return arrived;
         return due < 0 ? -1 : Sounds - beeps + due;
     }
 

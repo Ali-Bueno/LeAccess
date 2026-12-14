@@ -19,6 +19,7 @@ internal static class TurnCountdownTests
         FewerBeeps();
         Off();
         Skipped();
+        ReachedAtReplan();
         Outcomes();
     }
 
@@ -96,7 +97,7 @@ internal static class TurnCountdownTests
     private static void CornerSwitch()
     {
         var countdown = new TurnCountdown();
-        Walk(countdown, Corner, 20, 3, 3);
+        Walk(countdown, Corner, 20, 8, 3);
         // The route now has another next corner, 8 units out: its countdown starts afresh.
         var other = new Vector3(30, 0, 0);
         Check(countdown.Update(other, 8, Step, 3, Distance) < 0, "a new corner is silent when first seen");
@@ -116,7 +117,7 @@ internal static class TurnCountdownTests
     private static void Skipped()
     {
         var countdown = new TurnCountdown();
-        Walk(countdown, Corner, 20, 3, 3);
+        Walk(countdown, Corner, 20, 8, 3);
         Check(countdown.TakeSkip() is null, "a countdown still running reports no skip");
         // The corner is dropped before the here beep: reported once, with the corner and the here sound.
         var other = new Vector3(30, 0, 0);
@@ -135,6 +136,29 @@ internal static class TurnCountdownTests
         countdown.Update(Corner, 20, Step, 3, Distance);
         countdown.Update(Corner, 20, Step, 0, Distance);
         Check(countdown.TakeSkip() is null, "turning the beeps off is not a skip");
+    }
+
+    // A corner that leaves the route with the player within the reach radius plus one re-plan's travel was reached: its
+    // here beep sounds with the corner's own position, and it is no skip. One cut well early is still a skip.
+    private static void ReachedAtReplan()
+    {
+        var other = new Vector3(30, 0, 0);
+        var countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        countdown.Update(Corner, TurnCountdown.ReachedAtReplan - 0.1f, Step, 3, Distance);
+        int sound = countdown.Update(other, 20, Step, 3, Distance);
+        Check(sound == 2 && countdown.TakeReached() is { } reached && reached.Corner == Corner, "a corner last seen within the margin sounds here when it vanishes");
+        Check(countdown.TakeSkip() is null && countdown.TakeReached() is null, "a reached corner is no skip, and reported once");
+
+        countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        countdown.Update(Corner, TurnCountdown.ReachedAtReplan + 1f, Step, 3, Distance);
+        Check(countdown.Update(other, 20, Step, 3, Distance) < 0 && countdown.TakeReached() is null, "a corner cut well early stays silent");
+        Check(countdown.TakeSkip() is { Sound: 2 }, "a corner cut well early is a skip");
+
+        countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, -1, 3);
+        Check(countdown.Update(other, 20, Step, 3, Distance) < 0 && countdown.TakeSkip() is null, "a corner whose here already played sounds nothing more");
     }
 
     private static void FewerBeeps()

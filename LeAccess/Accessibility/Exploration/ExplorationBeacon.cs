@@ -340,7 +340,9 @@ internal static class ExplorationBeacon
         int sound = Countdown.Update(corner, ahead, step, _countdownBeeps.Value, _countdownDistance.Value);
         LogSkip("corner-switch");
         if (sound < 0) return;
-        string where = string.Create(CultureInfo.InvariantCulture, $"ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}");
+        string where = Countdown.TakeReached() is { } reached
+            ? string.Create(CultureInfo.InvariantCulture, $"reason=reached-at-replan ahead={reached.Ahead:F1} turn={reached.Corner.X:F1},{reached.Corner.Z:F1}")
+            : string.Create(CultureInfo.InvariantCulture, $"ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}");
         // Logged when it plays, or why it did not; a sound that failed to load is said once a session.
         if (TurnCountdownAudio.Queue(sound, _countdownVolume.Value, where))
             SpeakTrace(ModText.Get("exploration.trace.countdown_unavailable"));

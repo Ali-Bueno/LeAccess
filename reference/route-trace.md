@@ -88,6 +88,12 @@ mod's NAudio output.
   same corner while it stays within the trace's corner tolerance, so re-plans that nudge it keep the count. A corner
   the countdown has not seen before starts a fresh count, and the beeps whose distance is already behind it count as
   spent and do not play late. Walking fast across several distances in one look plays only the latest beep.
+- Reached at a re-plan. `Corners` drops a corner within one cell of the player, which is also the reach radius, so
+  the corner can leave the route on the tick the player crosses it, before the countdown's last look. A corner that
+  vanishes unplayed counts as reached when its last measured distance was within `TurnCountdown.ReachedAtReplan`: the
+  reach radius plus the travel of one 0.4 s re-plan at `FastestWalkSpeed` (8 units a second, an estimate not yet
+  checked in play). Its here beep then sounds, and the next stretch is spoken as usual. Further out, the player cut the
+  corner early and the countdown is dropped as `passed-early`.
 - Resets. Turning the trace off, losing the route, a release or a new guidance, or turning the beeps to 0, forgets the
   corner. After that the next corner seen is new.
 
@@ -218,6 +224,8 @@ Log lines, all `[Route trace]`:
 - `countdown sound=N ..` for a beep that played, `countdown not-played sound=N reason=..` for one that did not.
 - `folded steps=N reason=clear-line corner=x,z` and `kept-short steps=N reason=blocked corner=x,z`, once per fold
   decision.
+- A here beep played for a corner that vanished as the player reached it adds `reason=reached-at-replan` to the
+  `countdown sound=2` line, with that corner and its last measured distance.
 - `countdown skipped sound=2 reason=.. turn=x,z` when a countdown is dropped before its last beep. Log only, no
   sound. `TurnCountdown.TakeSkip` reports it; the beacon names the reason from `RouteTrace.Passes` and `Reroutes`.
 
@@ -227,7 +235,10 @@ Tests, in `tests/LeAccess.Exploration.Tests/RouteTraceTests.cs`:
   and up once each.
 - `TurnCountdownTests.cs` walks toward a corner and hears far, near and here once each at the right distances; jitter
   and a drifting corner refire nothing; a corner switch resets the count and beeps already passed don't play late;
-  two and one beeps use the last files; zero beeps is silent; a dropped countdown reports one skip.
+  two and one beeps use the last files; zero beeps is silent; a dropped countdown reports one skip; a corner that
+  vanishes within the margin sounds here and is no skip, one cut well early is still a skip.
+- `HereAtTheCrossing` walks straight at a corner with the re-plan landing on every tick near the crossing in turn,
+  and hears far, near and here once each. `Trip` drops corners at a full cell, as `Corners` does.
 - `JoinedStretches`, `SameDirectionReplan`, `NewDirectionMidLeg` (one speech, after the grace period), `CornerJitter`
   (corners moved up to a cell, a sideways drift between plans and a one-plan stray route stay silent),
   `TargetSwitch`, `SpeechLead`, `FloorChange`, `Unavailable` and `Repeat`.

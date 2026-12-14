@@ -35,6 +35,7 @@ internal static class RouteTraceTests
         TargetSwitch();
         SpeechLead();
         FloorChange();
+        HereAtTheCrossing();
         Unavailable();
         Repeat();
         ShortJogs();
@@ -340,9 +341,8 @@ internal static class RouteTraceTests
             {
                 now += 0.05;
                 player = Vector3.Lerp(from, to, (float)move / moves);
-                // Dropped a little inside the reach radius: a re-plan landing on the very tick the player crosses it
-                // drops the corner before its here beep (logged as passed-early), which these walks are not about.
-                while (left.Count > 1 && ExploredMap.Horizontal(left[0], player) < 0.75f * RouteTrace.ReachRadius) left.RemoveAt(0);
+                // As ExploredMap.Corners does: a corner within the reach radius of the player is dropped.
+                while (left.Count > 1 && ExploredMap.Horizontal(left[0], player) <= RouteTrace.ReachRadius) left.RemoveAt(0);
                 Vector3[] fresh = null;
                 if (now - plan >= BeaconState.RouteRefreshSeconds)
                 {
@@ -364,7 +364,9 @@ internal static class RouteTraceTests
             return;
         }
         int sound = countdown.Update(corner, ahead, Step, TurnCountdown.DefaultBeeps, TurnCountdown.DefaultDistanceSteps);
-        if (sound >= 0) beeps.Add(new Beep(sound, corner, ahead));
+        if (sound < 0) return;
+        // A corner reached at a re-plan sounds its here beep for itself, as the beacon logs it.
+        beeps.Add(countdown.TakeReached() is { } reached ? new Beep(sound, reached.Corner, reached.Ahead) : new Beep(sound, corner, ahead));
     }
 
     private static bool Near(Vector3 a, Vector3 b) => ExploredMap.Horizontal(a, b) <= RouteTrace.CornerTolerance;
@@ -384,9 +386,24 @@ internal static class RouteTraceTests
         var toTurn = beeps.Where(beep => Near(beep.Corner, turn)).ToList();
         Check(toTurn.Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }), $"far, near and here for the real turn ({Heard(beeps)})");
         Check(!beeps.Any(beep => Near(beep.Corner, At(0, -6)) && !Near(beep.Corner, turn)), $"no beep counts to the silent bend ({Heard(beeps)})");
-        Check(toTurn.Count == 3 && toTurn[2].Ahead <= RouteTrace.ReachRadius && toTurn[0].Ahead > 6,
+        Check(toTurn.Count == 3 && toTurn[2].Ahead <= TurnCountdown.ReachedAtReplan && toTurn[0].Ahead > 6,
             $"the first beep 9 steps out along both segments, here at the turn ({Heard(toTurn)})");
         Check(beeps.Count(beep => beep.Sound == 2) == 2, $"one here for each of the two turns ({Heard(beeps)})");
+    }
+
+    // Walking straight at a corner, the re-plan can land on the very tick the player crosses the reach radius and drop
+    // the corner before the countdown's last look. Wherever the 0.4 s re-plans fall against the walk, here plays once
+    // for the corner, and every beep counted toward it.
+    private static void HereAtTheCrossing()
+    {
+        for (float length = 20; length < 22.5f; length += 0.3f)
+        {
+            Vector3[] route = { At(0, 0), At(0, -length), At(12, -length), At(12, -length - 14) };
+            var (_, beeps) = Trip(new RouteTrace(), "a", route, At(0, -length), At(12, -length));
+            var turn = At(0, -length);
+            var toTurn = beeps.Where(beep => Near(beep.Corner, turn)).Select(beep => beep.Sound).ToList();
+            Check(toTurn.SequenceEqual(new[] { 0, 1, 2 }), $"far, near and here for a corner crossed at a re-plan, length {length:F1} ({Heard(beeps)})");
+        }
     }
 
     // A folded jog keeps its fold as the player reaches the jog's corner: the countdown runs to the end of the spoken
@@ -401,7 +418,7 @@ internal static class RouteTraceTests
             $"the folded stretch, then the turn after it ({string.Join(" | ", spoken)})");
         var turn = At(12, -3);
         Check(beeps.Count == 3 && beeps.All(beep => Near(beep.Corner, turn)), $"every beep counts to the spoken stretch's end ({Heard(beeps)})");
-        Check(beeps.Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }) && beeps[2].Ahead <= RouteTrace.ReachRadius,
+        Check(beeps.Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }) && beeps[2].Ahead <= TurnCountdown.ReachedAtReplan,
             $"far, near, here, with here at the turn ({Heard(beeps)})");
         Check(asked == 1, $"the jog's fold is decided once ({asked} line tests)");
     }
