@@ -23,7 +23,7 @@ internal static class ExplorationInput
 
     private struct Reading
     {
-        internal bool Modifier, Vitals, Lock, Gold, Repeat, Stretch, Minions, LeftStickPad, PlayStationPad;
+        internal bool Modifier, Vitals, Lock, Gold, Repeat, Stretch, StretchUnavailable, Minions, LeftStickPad, PlayStationPad;
         internal ExplorationCommand Flick;
         internal string Signature;
     }
@@ -39,6 +39,8 @@ internal static class ExplorationInput
     private static readonly BindingSuppression<Suppressed> Ledger = new();
     private static bool _previousModifier, _active, _minionLogged;
     private static string _suppressionSignature;
+    // Each pad's own element behind the template's R2 (-1 when unknown), by joystick id; logged when it changes.
+    private static readonly System.Collections.Generic.Dictionary<int, int> TriggerElements = new();
     private static string _controllerFailure, _suppressionFailure, _keyboardFailure;
 
     internal static ExplorationCommand Command { get; private set; }
@@ -56,6 +58,7 @@ internal static class ExplorationInput
             "On pads other than DualSense/DualShock 4, whose Back/View button opens the game's controller menu, L3 is the mod button instead of Create. The game's L3 overlay map is switched off on those pads during gameplay only; menus keep L3 (item comparison, forge).");
         _previousModifier = _active = false;
         _controllerFailure = _suppressionFailure = _keyboardFailure = null;
+        TriggerElements.Clear();
     }
 
     internal static void Update(bool gameplay)
@@ -98,7 +101,8 @@ internal static class ExplorationInput
 
             var command = KeyboardCommand();
             if (command == ExplorationCommand.None && _active)
-                command = FaceButtonCommand.For(reading.Vitals, reading.Lock, reading.Gold, reading.Repeat, reading.Stretch);
+                command = FaceButtonCommand.For(reading.Vitals, reading.Lock, reading.Gold, reading.Repeat, reading.Stretch,
+                    reading.StretchUnavailable);
             if (command == ExplorationCommand.None && _active && reading.Minions) command = ExplorationCommand.Minions;
             Command = command != ExplorationCommand.None ? command : ScannerGate.Controller(_active, reading.Flick);
         }
@@ -122,6 +126,7 @@ internal static class ExplorationInput
         _active = false;
         RestoreAll("cleanup");
         LeftStickModifier.Release();
+        TriggerElements.Clear();
     }
 
     private static Reading ReadControllers(bool stick, bool modifier, bool leftStickOnOtherPads)
@@ -162,7 +167,11 @@ internal static class ExplorationInput
                 if (circle is not null && !circle.WasCollected && circle.justPressed) reading.Repeat = true;
                 var trigger = template.rightShoulder2;
                 if (trigger is not null && !trigger.WasCollected && trigger.value >= TriggerPull && trigger.valuePrev < TriggerPull)
-                    reading.Stretch = true;
+                {
+                    var chord = RightTriggerChord.For(true, TriggerElement(joystick, refresh: false));
+                    reading.Stretch |= chord == ExplorationCommand.TraceLock;
+                    reading.StretchUnavailable |= chord == ExplorationCommand.TraceLockUnavailable;
+                }
                 var shoulder = template.rightShoulder1;
                 if (shoulder is not null && !shoulder.WasCollected && shoulder.justPressed) reading.Minions = true;
             }
@@ -199,7 +208,7 @@ internal static class ExplorationInput
             {
                 var joystick = joysticks[index];
                 if (joystick is null || joystick.WasCollected) continue;
-                int trigger = RightTriggerElement(joystick);
+                int trigger = TriggerElement(joystick, refresh: true);
                 var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
                 int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
                 for (int m = 0; m < mapCount; m++)
@@ -230,20 +239,42 @@ internal static class ExplorationInput
         }
     }
 
-    // The pad's own element behind the template's R2, or -1 when the template does not say.
-    private static int RightTriggerElement(Joystick joystick)
+    // The pad's R2 element: looked up afresh when the mod button goes down (refresh), else the last lookup for the pad.
+    // Logged per pad when it changes; a pad with none gets a warning, as R2 cannot be held back there.
+    private static int TriggerElement(Joystick joystick, bool refresh)
     {
+        int id = joystick.id;
+        if (!refresh && TriggerElements.TryGetValue(id, out int known)) return known;
+        int element = RightTriggerElement(joystick, out string reason);
+        if (TriggerElements.TryGetValue(id, out int previous) && previous == element) return element;
+        TriggerElements[id] = element;
+        if (element >= 0)
+            Plugin.Log.LogInfo($"[Exploration input] right trigger element pad={id} element={element}");
+        else
+            Plugin.Log.LogWarning($"[Exploration input] R2 trace lock unavailable on pad={id}: {reason}; its ability cannot be held back, so R2 does nothing under the mod button there");
+        return element;
+    }
+
+    // The pad's own element behind the template's R2, or -1 with the reason when the template does not say.
+    private static int RightTriggerElement(Joystick joystick, out string reason)
+    {
+        reason = null;
         try
         {
             var template = joystick.GetTemplate<IGamepadTemplate>();
-            var source = template?.rightShoulder2?.source;
+            var trigger = template?.rightShoulder2;
+            var source = trigger?.source;
             var target = source?.fullTarget;
             if (target is null || !target.hasTarget) target = source?.positiveTarget;
-            return target is not null && target.hasTarget ? target.elementIdentifierId : -1;
+            if (target is not null && target.hasTarget) return target.elementIdentifierId;
+            reason = template is null ? "no gamepad template" : trigger is null ? "template has no right trigger"
+                : source is null ? "right trigger has no source" : "right trigger source has no target";
+            return -1;
         }
         catch (Exception ex)
         {
             ReportFailure("Exploration trigger lookup", ex, ref _suppressionFailure);
+            reason = $"lookup failed: {ex.GetType().Name}";
             return -1;
         }
     }

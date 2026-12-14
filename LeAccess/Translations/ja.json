@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "案内は利用できません",
   "exploration.trace.unavailable": "経路トレースは利用できません",
   "exploration.trace.no_route": "経路なし",
+  "exploration.trace.lock_unavailable": "経路トレースのロックは利用できません",
+  "exploration.trace.countdown_unavailable": "カウントダウン音は利用できません",
   "exploration.scanner.empty": "ここには何もありません",
   "exploration.scanner.category_empty": "ここに{0}はありません",
   "exploration.scanner.no_selection": "クリエイトボタンと右スティックで目的地を選んでください",

@@ -29,22 +29,6 @@ internal static class RouteLegs
         return legs;
     }
 
-    /// <summary>The index of the corner ending the first leg (consecutive same-direction segments joined); -1 when there is none.</summary>
-    internal static int FirstLegEnd(IReadOnlyList<Vector3> corners, Vector3 forward, Vector3 right)
-    {
-        string first = null;
-        int end = -1;
-        for (int index = 1; index < corners.Count; index++)
-        {
-            string direction = GuidanceGeometry.Direction(corners[index] - corners[index - 1], forward, right);
-            if (direction == null) continue;
-            if (first == null) first = direction;
-            else if (direction != first) break;
-            end = index;
-        }
-        return end;
-    }
-
     /// <summary>Up to limit legs as one phrase, then how many more; null when fewer than two legs are a step long.</summary>
     internal static string Describe(IReadOnlyList<RouteLeg> legs, int limit, float stepLength, float levelHeight,
         ExplorationText text)

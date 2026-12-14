@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "Guía no disponible",
   "exploration.trace.unavailable": "Trazado no disponible",
   "exploration.trace.no_route": "Sin ruta",
+  "exploration.trace.lock_unavailable": "Bloqueo de trazado no disponible",
+  "exploration.trace.countdown_unavailable": "Sonidos de cuenta atrás no disponibles",
   "exploration.scanner.empty": "aquí no hay nada",
   "exploration.scanner.category_empty": "aquí no hay {0}",
   "exploration.scanner.no_selection": "Elige un destino con Crear y el stick derecho",

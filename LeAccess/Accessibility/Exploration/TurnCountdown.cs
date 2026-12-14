@@ -83,3 +83,71 @@ internal sealed class TurnCountdown
         return beeps <= 1 ? reach : reach + (far - reach) * (beeps - 1 - beep) / (beeps - 1);
     }
 }
+
+// What became of each countdown beep, for the log: "countdown sound=N" only for a beep that played, "not-played" with
+// the reason for one that did not. A sound that failed to load is also said once a session. No game types.
+/// <remarks>See reference/route-trace.md.</remarks>
+internal sealed class CountdownBeeps
+{
+    private readonly Action<string> _log;
+    private int _pending = -1;
+    private string _where;
+    private bool _unavailableSaid;
+
+    internal CountdownBeeps(Action<string> log) => _log = log;
+
+    /// <summary>The beep waiting for the output, or -1.</summary>
+    internal int Pending => _pending;
+
+    /// <summary>
+    /// A beep is due. It waits for the output unless its sound failed to load or the volume is 0; a newer beep
+    /// replaces one still waiting. True the first time this session a beep cannot play because its sound failed to load.
+    /// </summary>
+    internal bool Queue(int sound, string where, bool loaded, string failure, int volume)
+    {
+        if (!loaded)
+        {
+            NotPlayed(sound, where, $"load-failed failure={failure ?? "unknown"}");
+            if (_unavailableSaid) return false;
+            _unavailableSaid = true;
+            return true;
+        }
+        if (volume <= 0)
+        {
+            NotPlayed(sound, where, "volume-off");
+            return false;
+        }
+        Drop("replaced");
+        _pending = sound;
+        _where = where;
+        return false;
+    }
+
+    /// <summary>The output is free: the waiting beep, logged as played, or -1.</summary>
+    internal int Take()
+    {
+        int sound = _pending;
+        if (sound < 0) return -1;
+        _pending = -1;
+        _log?.Invoke($"[Route trace] countdown sound={sound} {_where}");
+        return sound;
+    }
+
+    /// <summary>The waiting beep will not play (silenced or replaced): logged with the reason.</summary>
+    internal void Drop(string reason)
+    {
+        if (_pending < 0) return;
+        NotPlayed(_pending, _where, reason);
+        _pending = -1;
+    }
+
+    /// <summary>A new session: the unavailable speech may be said again.</summary>
+    internal void Reset()
+    {
+        _pending = -1;
+        _unavailableSaid = false;
+    }
+
+    private void NotPlayed(int sound, string where, string reason) =>
+        _log?.Invoke($"[Route trace] countdown not-played sound={sound} reason={reason} {where}");
+}

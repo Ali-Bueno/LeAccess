@@ -88,6 +88,16 @@ Check(FaceButtonCommand.For(false, false, false, false, false) == ExplorationCom
 Check(FaceButtonCommand.For(true, true, true, true, true) == ExplorationCommand.Vitals &&
     FaceButtonCommand.For(false, true, true, true, true) == ExplorationCommand.Lock &&
     FaceButtonCommand.For(false, false, true, true, true) == ExplorationCommand.Gold, "several buttons in one frame resolve in a fixed order");
+// R2 acts only on a pad whose trigger element is known; elsewhere it says the trace lock is unavailable.
+Check(RightTriggerChord.For(false, 7) == ExplorationCommand.None && RightTriggerChord.For(false, -1) == ExplorationCommand.None,
+    "no R2 press, no chord");
+Check(RightTriggerChord.For(true, 7) == ExplorationCommand.TraceLock && RightTriggerChord.For(true, 0) == ExplorationCommand.TraceLock,
+    "R2 on a pad with a known trigger element locks the trace");
+Check(RightTriggerChord.For(true, -1) == ExplorationCommand.TraceLockUnavailable, "R2 on a pad without one only says it is unavailable");
+Check(FaceButtonCommand.For(false, false, false, false, false, true) == ExplorationCommand.TraceLockUnavailable &&
+    FaceButtonCommand.For(false, false, false, false, true, true) == ExplorationCommand.TraceLock &&
+    FaceButtonCommand.For(false, true, false, false, false, true) == ExplorationCommand.Lock,
+    "an unavailable R2 never locks, and a known pad's R2 or another button wins over it");
 
 // R2: the trace lock.
 const GuidanceMode B = GuidanceMode.Beacon, T = GuidanceMode.Trace;

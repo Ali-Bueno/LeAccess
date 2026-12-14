@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LeAccess.Accessibility.Exploration;
 
-internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, TraceLock, Minions }
+internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, TraceLock, TraceLockUnavailable, Minions }
 
 // Pure stick logic: no Unity or Rewired types so it can be unit tested.
 internal static class StickFlick
@@ -27,12 +27,24 @@ internal static class StickFlick
 }
 
 // The mod button's chords: Square vitals, Cross lock, Triangle gold and points, Circle repeats the scanner entry,
-// R2 guides to the selected scanner entry by trace (and cancels it again).
+// R2 guides to the selected scanner entry by trace (and cancels it again); R2 from a pad whose trigger element is
+// unknown only says the trace lock is unavailable.
 internal static class FaceButtonCommand
 {
-    internal static ExplorationCommand For(bool square, bool cross, bool triangle, bool circle, bool rightTrigger) =>
+    internal static ExplorationCommand For(bool square, bool cross, bool triangle, bool circle, bool rightTrigger,
+        bool rightTriggerUnavailable = false) =>
         square ? ExplorationCommand.Vitals : cross ? ExplorationCommand.Lock : triangle ? ExplorationCommand.Gold
-        : circle ? ExplorationCommand.RepeatEntry : rightTrigger ? ExplorationCommand.TraceLock : ExplorationCommand.None;
+        : circle ? ExplorationCommand.RepeatEntry : rightTrigger ? ExplorationCommand.TraceLock
+        : rightTriggerUnavailable ? ExplorationCommand.TraceLockUnavailable : ExplorationCommand.None;
+}
+
+// The R2 chord acts only on a pad whose own trigger element is known (element >= 0): only then is the trigger's
+// binding (ability 5) switched off while the mod button is held. Otherwise one press would lock and cast.
+internal static class RightTriggerChord
+{
+    internal static ExplorationCommand For(bool pressed, int element) =>
+        !pressed ? ExplorationCommand.None
+        : element >= 0 ? ExplorationCommand.TraceLock : ExplorationCommand.TraceLockUnavailable;
 }
 
 // How a guidance lock speaks and sounds: the beacon's pings (Cross), or the route trace's speech and countdown (R2).

@@ -55,8 +55,6 @@ internal static class ExplorationBeacon
     private static long _lockSession, _mapSession;
     private static bool _active;
     private static GuidanceMode _mode;
-    // The first trace speech after a trace-mode start is dropped: the R2 answer already said that stretch.
-    private static bool _skipStart;
     private static double _nextTick, _nextStatus;
     private static int _refusals, _routeLosses;
     private static string _lastFailure, _heldLog, _routeLog, _wayLog;
@@ -145,7 +143,6 @@ internal static class ExplorationBeacon
             _lockSession = world.Session;
             _nextStatus = now + StatusSeconds;
             SetMode(mode, target.Key);
-            _skipStart = trace;
             BeaconAudio.Queue(BeaconSound.Locked);
             if (State.Way is { } way)
             {
@@ -172,7 +169,6 @@ internal static class ExplorationBeacon
     {
         if (State.LockedKey == null || _mode == GuidanceMode.Trace) return;
         SetMode(GuidanceMode.Trace, State.LockedKey);
-        _skipStart = Trace.Key != State.LockedKey;
     }
 
     private static void SetMode(GuidanceMode mode, string key)
@@ -327,21 +323,15 @@ internal static class ExplorationBeacon
         }
         float step = world.BodyRadius > 0 ? (float)world.BodyRadius * 2 : 1f;
         var view = new TraceView(forward, right, step, Walkability.LevelHeight, _traceLead.Value);
-        string said = Trace.Update(key, fresh, player, now, view, TraceText);
-        if (_skipStart)
-        {
-            _skipStart = false;
-            if (said != null) Plugin.Log.LogInfo($"[Route trace] suppressed reason=said-by-r2 text={said}");
-            said = null;
-        }
-        SpeakTrace(said);
-        Count(player, step);
+        SpeakTrace(Trace.Update(key, fresh, player, now, view, TraceText));
+        Count(player, view);
     }
 
-    // The countdown to the held route's next turn: one beep each time the player comes within its distance.
-    private static void Count(NVector3 player, float step)
+    // The countdown to the spoken stretch's turn: one beep each time the player comes within its distance.
+    private static void Count(NVector3 player, TraceView view)
     {
-        if (!Trace.TryNextTurn(player, out var corner, out float ahead))
+        float step = view.StepLength;
+        if (!Trace.TryNextTurn(player, view, out var corner, out float ahead))
         {
             Countdown.Reset();
             LogSkip("route-ended");
@@ -350,9 +340,10 @@ internal static class ExplorationBeacon
         int sound = Countdown.Update(corner, ahead, step, _countdownBeeps.Value, _countdownDistance.Value);
         LogSkip("corner-switch");
         if (sound < 0) return;
-        TurnCountdownAudio.Queue(sound, _countdownVolume.Value);
-        Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
-            $"[Route trace] countdown sound={sound} ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}"));
+        string where = string.Create(CultureInfo.InvariantCulture, $"ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}");
+        // Logged when it plays, or why it did not; a sound that failed to load is said once a session.
+        if (TurnCountdownAudio.Queue(sound, _countdownVolume.Value, where))
+            SpeakTrace(ModText.Get("exploration.trace.countdown_unavailable"));
     }
 
     // A countdown dropped before its last beep: a log line only. The trace says why the corner went.
@@ -407,8 +398,12 @@ internal static class ExplorationBeacon
             Plugin.Log.LogInfo($"[Route trace] speech not accepted text={text}");
     }
 
-    /// <summary>The route's current stretch and its steps left, straightened on demand whether or not the trace is on.</summary>
-    internal static string StretchNow(NVector3 player, NVector3 forward, NVector3 right, float stepLength)
+    /// <summary>
+    /// The route's current stretch and its steps left, straightened on demand whether or not the trace is on. As the
+    /// answer to an R2 start (traceStart), a stretch it says is not spoken again by the trace's start.
+    /// </summary>
+    internal static string StretchNow(NVector3 player, NVector3 forward, NVector3 right, float stepLength,
+        bool traceStart = false)
     {
         try
         {
@@ -416,7 +411,9 @@ internal static class ExplorationBeacon
             bool routed = State.LockedKey != null && State.Routed && path.Count > 0;
             var corners = routed ? Straighten(path) : null;
             var view = new TraceView(forward, right, stepLength, Walkability.LevelHeight, _traceLead?.Value ?? 0);
-            return RouteTrace.Answer(routed, corners, player, view, TraceText, ClearLine);
+            string said = RouteTrace.Answer(routed, corners, player, view, TraceText, ClearLine, out bool stretch);
+            if (traceStart && stretch && Trace.Key != State.LockedKey) Trace.Answered(State.LockedKey);
+            return said;
         }
         catch (Exception ex)
         {
@@ -585,7 +582,6 @@ internal static class ExplorationBeacon
     {
         Plugin.Log.LogInfo($"[Exploration beacon] released reason={reason} name={name}");
         SetMode(GuidanceMode.Beacon, null);
-        _skipStart = false;
         Trace.End(reason);
         _tracedPath = null;
         StopCountdown();
@@ -623,7 +619,6 @@ internal static class ExplorationBeacon
         BeaconAudio.Cleanup();
         State.Release();
         _mode = GuidanceMode.Beacon;
-        _skipStart = false;
         Trace.End("cleanup");
         _tracedPath = null;
         Countdown.Reset();

@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "Prowadzenie niedostępne",
   "exploration.trace.unavailable": "Śledzenie trasy niedostępne",
   "exploration.trace.no_route": "Brak trasy",
+  "exploration.trace.lock_unavailable": "Blokada śledzenia trasy niedostępna",
+  "exploration.trace.countdown_unavailable": "Dźwięki odliczania niedostępne",
   "exploration.scanner.empty": "nic tu nie znaleziono",
   "exploration.scanner.category_empty": "{0}: tutaj nic nie ma",
   "exploration.scanner.no_selection": "Wybierz cel przyciskiem Utwórz i prawym drążkiem",

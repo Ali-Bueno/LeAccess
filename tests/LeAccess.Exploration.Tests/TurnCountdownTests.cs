@@ -19,6 +19,34 @@ internal static class TurnCountdownTests
         FewerBeeps();
         Off();
         Skipped();
+        Outcomes();
+    }
+
+    // Each beep logs "countdown sound=N" only when it plays; one that cannot logs why. A sound that failed to load is
+    // said once a session.
+    private static void Outcomes()
+    {
+        var log = new List<string>();
+        var beeps = new CountdownBeeps(log.Add);
+        Check(!beeps.Queue(0, "at=a", true, null, 100) && log.Count == 0, "a queued beep logs nothing until it plays");
+        Check(beeps.Take() == 0 && log.Last() == "[Route trace] countdown sound=0 at=a" && beeps.Take() == -1, "a played beep is logged once");
+        beeps.Queue(1, "at=b", true, null, 100);
+        beeps.Queue(2, "at=c", true, null, 100);
+        Check(log.Last() == "[Route trace] countdown not-played sound=1 reason=replaced at=b" && beeps.Take() == 2,
+            "a beep replaced while waiting is logged as not played");
+        Check(beeps.Queue(1, "at=d", false, "turn-near:IOException", 100), "the first unloaded sound asks for the unavailable speech");
+        Check(log.Last() == "[Route trace] countdown not-played sound=1 reason=load-failed failure=turn-near:IOException at=d" &&
+            beeps.Pending == -1, "an unloaded sound is logged as not played and never waits");
+        Check(!beeps.Queue(2, "at=e", false, "turn-here:IOException", 100), "the unavailable speech is said once a session");
+        Check(!beeps.Queue(0, "at=f", true, null, 0) && log.Last().Contains("reason=volume-off") && beeps.Pending == -1,
+            "volume 0 logs not played");
+        beeps.Queue(0, "at=g", true, null, 100);
+        beeps.Drop("silenced");
+        Check(log.Last() == "[Route trace] countdown not-played sound=0 reason=silenced at=g" && beeps.Take() == -1,
+            "a silenced beep is logged as not played");
+        Check(log.Count(line => line.Contains("countdown sound=")) == 2, "only played beeps log countdown sound=");
+        beeps.Reset();
+        Check(beeps.Queue(1, "at=h", false, null, 100), "a new session may say it again");
     }
 
     // Walks the stretch from 20 units out down to the corner in small moves; returns the sounds with where each fired.

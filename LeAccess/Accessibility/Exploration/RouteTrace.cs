@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using LeAccess.Accessibility.Navigation.Guidance;
 
 namespace LeAccess.Accessibility.Exploration;
 
@@ -36,8 +37,11 @@ internal sealed class RouteTrace
     private Vector3? _reached;
     private double? _mismatchSince;
     private bool _unavailableSaid, _waiting;
-    // Where in _corners the countdown's turn lies when the stretch now due folded a short one away; -1 otherwise.
-    private int _foldedTurn = -1;
+    // Fold decisions, one per short-stretch corner: made the first time its stretch is seen, kept until the route
+    // changes, so a line test that flickers near a wall's end cannot alternate the speech or restart the countdown.
+    private readonly List<FoldDecision> _folds = new();
+    // The guidance whose current stretch the R2 answer has just said: the trace's next speech for it is dropped.
+    private string _answeredKey;
 
     /// <summary>How often the held corners were replaced because a corner was passed, or because the route changed.</summary>
     internal int Passes { get; private set; }
@@ -65,14 +69,29 @@ internal sealed class RouteTrace
         if (key == null) return null;
         if (key != _key) Start(key);
         if (fresh != null) Plan(fresh, now);
-        return _corners.Count < 2 ? null : Announce(player, view, text);
+        string said = _corners.Count < 2 ? null : Announce(player, view, text);
+        if (_answeredKey == null) return said;
+        if (said != null && _answeredKey == key)
+        {
+            Log($"suppressed reason=said-by-r2 text={said}");
+            said = null;
+        }
+        _answeredKey = null;
+        return said;
     }
+
+    /// <summary>
+    /// The R2 answer has just spoken this guidance's current stretch: the trace's first speech is dropped, unless the
+    /// beacon waits or straightening fails first, since then the stretch the trace speaks is no longer that answer.
+    /// </summary>
+    internal void Answered(string key) => _answeredKey = key;
 
     /// <summary>Straightening the route failed: said once per guidance.</summary>
     internal string Unavailable(string key, ExplorationText text)
     {
         if (key == null) return null;
         if (key != _key) Start(key);
+        _answeredKey = null;
         if (_unavailableSaid) return null;
         _unavailableSaid = true;
         string said = text("exploration.trace.unavailable");
@@ -85,6 +104,7 @@ internal sealed class RouteTrace
     {
         if (key == null) return;
         if (key != _key) Start(key);
+        _answeredKey = null;
         if (_waiting) return;
         _waiting = true;
         Log("suppressed reason=no-route; the beacon speaks route loss");
@@ -96,8 +116,14 @@ internal sealed class RouteTrace
     /// is reached.
     /// </summary>
     internal static string Answer(bool routed, IReadOnlyList<Vector3> corners, Vector3 player, TraceView view,
-        ExplorationText text, Func<Vector3, Vector3, bool> clear = null)
+        ExplorationText text, Func<Vector3, Vector3, bool> clear = null) =>
+        Answer(routed, corners, player, view, text, clear, out _);
+
+    /// <summary>The stretch query's answer; stretch says whether it is a stretch rather than no route or unavailable.</summary>
+    internal static string Answer(bool routed, IReadOnlyList<Vector3> corners, Vector3 player, TraceView view,
+        ExplorationText text, Func<Vector3, Vector3, bool> clear, out bool stretch)
     {
+        stretch = false;
         if (!routed) return text("exploration.trace.no_route");
         if (corners == null) return text("exploration.trace.unavailable");
         var scratch = new RouteTrace(null, clear);
@@ -107,28 +133,47 @@ internal sealed class RouteTrace
         if (scratch._corners.Count < 2 || scratch.Due(player, view, out _) is not { } due) return text("exploration.trace.no_route");
         // A route that exists never answers "no route": under one step left still reads as one step.
         int steps = Math.Max(1, ExplorationCatalog.Steps(due.Leg.Length, view.StepLength));
+        stretch = true;
         return RouteLegs.Phrase(due.Leg, steps, view.LevelHeight, text);
     }
 
     /// <summary>
-    /// How far the next turn lies ahead along its stretch, and that turn's corner, for the countdown; false when the
-    /// held route has no corner left to turn at.
+    /// The turn ending the stretch walked now, and how far it lies ahead along that stretch, for the countdown. The
+    /// stretch is the one spoken: same-direction segments joined, a folded jog skipped. Its end is where the direction
+    /// changes, so the last beep means "turn now". False when the stretch runs to the destination, which is no turn.
+    /// It ignores the speech lead: the count runs to the corner even when its next stretch was spoken early.
     /// </summary>
-    internal bool TryNextTurn(Vector3 player, out Vector3 corner, out float ahead)
+    internal bool TryNextTurn(Vector3 player, TraceView view, out Vector3 corner, out float ahead)
     {
         corner = default;
         ahead = 0;
         if (_corners.Count <= 2) return false;
-        // A folded stretch has no beeps for the corner it skipped: the countdown runs to the spoken stretch's turn.
-        int turn = _foldedTurn >= 2 && _foldedTurn < _corners.Count ? _foldedTurn : 1;
-        corner = _corners[turn];
-        ahead = Ahead(player, _corners[turn - 1], corner);
+        var run = Stretch(player, 1, view);
+        if (run.Last < 0) return false;
+        int segment = 1;
+        if (Folds(player, run, view, out var next))
+        {
+            segment = run.Last + 1;
+            run = next;
+        }
+        if (run.Last >= _corners.Count - 1) return false;
+        // Along the segment the player is on (past a silent bend between re-plans, the next), then the rest.
+        ahead = Ahead(player, _corners[segment - 1], _corners[segment]);
+        while (segment < run.Last && ahead <= 0)
+        {
+            segment++;
+            ahead = Ahead(player, _corners[segment - 1], _corners[segment]);
+        }
+        for (int index = segment + 1; index <= run.Last; index++)
+            ahead += ExploredMap.Horizontal(_corners[index - 1], _corners[index]);
+        corner = _corners[run.Last];
         return true;
     }
 
     /// <summary>Guidance ended (arrival, release, scene change) or the trace was turned off: silent, logged.</summary>
     internal void End(string reason)
     {
+        _answeredKey = null;
         if (_key == null) return;
         Log($"ended reason={reason} key={_key}");
         Clear();
@@ -150,7 +195,7 @@ internal sealed class RouteTrace
         _spokenTurn = _reached = null;
         _mismatchSince = null;
         _unavailableSaid = _waiting = false;
-        _foldedTurn = -1;
+        _folds.Clear();
     }
 
     // Fresh corners matching the held ones from the same point change nothing; from further along, a corner was
@@ -189,6 +234,9 @@ internal sealed class RouteTrace
     {
         if (cause == "passed") Passes++;
         else if (cause == "reroute") Reroutes++;
+        // A changed route is decided afresh; a passed corner's decision is no longer needed.
+        if (cause == "reroute") _folds.Clear();
+        else if (cause == "passed") _folds.RemoveAll(decision => !Holds(fresh, decision.Corner));
         _corners.Clear();
         _corners.AddRange(fresh);
         _cause = cause;
@@ -206,9 +254,7 @@ internal sealed class RouteTrace
 
     private string Announce(Vector3 player, TraceView view, ExplorationText text)
     {
-        _foldedTurn = -1;
         if (Due(player, view, out int end) is not { } due) return null;
-        if (due.FoldedTurn >= 0) _foldedTurn = due.FoldedTurn;
         if (end == 2) _reached = _corners[1];
         if (_spokenTurn is { } spoken && Same(spoken, due.Turn))
         {
@@ -216,7 +262,6 @@ internal sealed class RouteTrace
             _spokenTurn = due.Turn;
             return null;
         }
-        if (due.Note != null) Log(due.Note);
         string reason = _spokenDirection == null ? "start" : end == 2 ? "corner" : _cause;
         string where = Invariant($"turn={due.Turn.X:F1},{due.Turn.Z:F1}");
         if (_spokenDirection != null && due.Leg.Direction == _spokenDirection)
@@ -243,7 +288,12 @@ internal sealed class RouteTrace
         _spokenDirection = due.Leg.Direction;
     }
 
-    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn, string Note = null, int FoldedTurn = -1);
+    private readonly record struct DueStretch(RouteLeg Leg, Vector3 Turn);
+
+    // One stretch as spoken: consecutive segments in one direction joined, ending at _corners[Last].
+    private readonly record struct Run(RouteLeg Leg, int Last);
+
+    private readonly record struct FoldDecision(Vector3 Corner, Vector3 After, bool Fold);
 
     // The stretch the player should be told now: the one walked, or the next once its corner is within the lead (or
     // already reached). Its turn is the corner ending its first segment; later segments in its direction join it.
@@ -254,20 +304,72 @@ internal sealed class RouteTrace
         if (_corners.Count > 2 && (Ahead(player, _corners[0], _corners[1]) <= lead ||
             _reached is { } reached && Same(reached, _corners[1])))
             end = 2;
-        var points = new List<Vector3>(_corners.Count - end + 2) { end == 1 ? player : _corners[end - 1] };
-        for (int index = end; index < _corners.Count; index++) points.Add(_corners[index]);
-        var legs = RouteLegs.From(points, view.Forward, view.Right);
-        if (legs.Count == 0) return null;
-        if (legs.Count < 2 || ExplorationCatalog.Steps(legs[0].Length, view.StepLength) >= ShortStretchSteps)
-            return new DueStretch(legs[0], _corners[end]);
-        // A short jog: it can be the way past a wall's end, so it is skipped only when the line past it is clear.
-        int following = RouteLegs.FirstLegEnd(points, view.Forward, view.Right) + 1;
-        if (following <= 0 || following >= points.Count) return new DueStretch(legs[0], _corners[end]);
-        int steps = ExplorationCatalog.Steps(legs[0].Length, view.StepLength);
-        if (_clear != null && _clear(player, points[following]))
-            return new DueStretch(legs[1], points[following], Invariant($"folded steps={steps} reason=clear-line"),
-                end + following - 1);
-        return new DueStretch(legs[0], _corners[end], Invariant($"kept-short steps={steps} reason=blocked"));
+        var run = Stretch(end == 1 ? player : _corners[end - 1], end, view);
+        if (run.Last < 0) return null;
+        return Folds(player, run, view, out var next)
+            ? new DueStretch(next.Leg, _corners[run.Last + 1])
+            : new DueStretch(run.Leg, _corners[end]);
+    }
+
+    // The stretch from origin through _corners[from] onward, as RouteLegs.From joins it; Last is -1 when no segment
+    // has a direction.
+    private Run Stretch(Vector3 origin, int from, TraceView view)
+    {
+        string direction = null;
+        float length = 0, rise = 0;
+        int last = -1;
+        var previous = origin;
+        for (int index = from; index < _corners.Count; index++)
+        {
+            var delta = _corners[index] - previous;
+            previous = _corners[index];
+            string heading = GuidanceGeometry.Direction(delta, view.Forward, view.Right);
+            if (heading == null) continue;
+            if (direction == null) direction = heading;
+            else if (heading != direction) break;
+            length += new Vector2(delta.X, delta.Z).Length();
+            rise += delta.Y;
+            last = index;
+        }
+        return new Run(new RouteLeg(direction, length, rise), last);
+    }
+
+    // Whether run is a short jog skipped in favour of the stretch after it (next). A jog can be the way past a wall's
+    // end, so it folds only when the line from the player past it is clear. Decided once per jog corner, the first
+    // time its stretch is seen: a stretch first seen four steps or longer never folds, so walking up to a corner does
+    // not turn it into a jog. A route's last stretch never folds, as nothing follows it.
+    private bool Folds(Vector3 player, Run run, TraceView view, out Run next)
+    {
+        next = default;
+        if (run.Last >= _corners.Count - 1) return false;
+        var corner = _corners[run.Last];
+        var after = _corners[run.Last + 1];
+        next = Stretch(corner, run.Last + 1, view);
+        if (next.Last < 0) return false;
+        if (Decided(corner, after) is { } known) return known;
+        int steps = ExplorationCatalog.Steps(run.Leg.Length, view.StepLength);
+        bool fold = false;
+        if (steps < ShortStretchSteps)
+        {
+            fold = _clear != null && _clear(player, after);
+            Log(Invariant($"{(fold ? "folded" : "kept-short")} steps={steps} reason={(fold ? "clear-line" : "blocked")} corner={corner.X:F1},{corner.Z:F1}"));
+        }
+        _folds.Add(new FoldDecision(corner, after, fold));
+        return fold;
+    }
+
+    private bool? Decided(Vector3 corner, Vector3 after)
+    {
+        foreach (var decision in _folds)
+            if (Same(decision.Corner, corner) && Same(decision.After, after)) return decision.Fold;
+        return null;
+    }
+
+    private static bool Holds(IReadOnlyList<Vector3> corners, Vector3 corner)
+    {
+        for (int index = 1; index < corners.Count; index++)
+            if (Same(corners[index], corner)) return true;
+        return false;
     }
 
     // How far the corner still lies ahead along its stretch: a player walking beside the straightened line, or

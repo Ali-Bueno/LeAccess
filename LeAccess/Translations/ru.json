@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "Наведение недоступно",
   "exploration.trace.unavailable": "Отслеживание маршрута недоступно",
   "exploration.trace.no_route": "Маршрута нет",
+  "exploration.trace.lock_unavailable": "Фиксация отслеживания маршрута недоступна",
+  "exploration.trace.countdown_unavailable": "Звуки обратного отсчёта недоступны",
   "exploration.scanner.empty": "здесь ничего не найдено",
   "exploration.scanner.category_empty": "{0}: здесь ничего нет",
   "exploration.scanner.no_selection": "Выберите цель кнопкой Создать и правым стиком",

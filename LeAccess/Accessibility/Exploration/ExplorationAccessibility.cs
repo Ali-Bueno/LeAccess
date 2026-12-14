@@ -83,6 +83,9 @@ internal static class ExplorationAccessibility
                 Refresh(now);
             }
             if (gameplay && scannerCommand) Handle(command);
+            // R2 on a pad whose trigger element is unknown: its ability is not held back, so the chord does nothing.
+            if (gameplay && command == ExplorationCommand.TraceLockUnavailable)
+                Speak(ModText.Get("exploration.trace.lock_unavailable"), interrupt: true);
             ExplorationFeedback.Update(gameplay, now);
             string beaconText = ExplorationBeacon.Update(gameplay, LockedTarget());
             if (beaconText != null) Speak(beaconText, interrupt: false);
@@ -197,11 +200,11 @@ internal static class ExplorationAccessibility
             case TraceAction.Cancel: return ExplorationBeacon.Cancel();
             case TraceAction.SwitchToTrace:
                 ExplorationBeacon.SwitchToTrace();
-                return ExplorationBeacon.StretchNow(player, forward, right, step);
+                return ExplorationBeacon.StretchNow(player, forward, right, step, traceStart: true);
         }
         _lastTarget = ExplorationTarget.From(entry.Value);
         return ExplorationBeacon.Lock(_lastTarget.Value, way, GuidanceMode.Trace)
-            ?? ExplorationBeacon.StretchNow(player, forward, right, step);
+            ?? ExplorationBeacon.StretchNow(player, forward, right, step, traceStart: true);
     }
 
     // A way entry locks the target it leads toward, starting by that way.

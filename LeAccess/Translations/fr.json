@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "Guidage indisponible",
   "exploration.trace.unavailable": "Tracé indisponible",
   "exploration.trace.no_route": "Aucun itinéraire",
+  "exploration.trace.lock_unavailable": "Verrouillage du tracé indisponible",
+  "exploration.trace.countdown_unavailable": "Sons du compte à rebours indisponibles",
   "exploration.scanner.empty": "rien trouvé ici",
   "exploration.scanner.category_empty": "aucun résultat pour {0} ici",
   "exploration.scanner.no_selection": "Choisissez une destination avec Créer et le stick droit",

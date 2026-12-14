@@ -40,6 +40,11 @@ internal static class RouteTraceTests
         ShortJogs();
         FoldedCountdown();
         RerouteJog();
+        SilentBendCountdown();
+        FoldHoldsAtTheJog();
+        FoldOntoTheDestination();
+        AnsweredStart();
+        FlickeringLine();
     }
 
     private static string Leg(string direction, int steps) =>
@@ -283,11 +288,11 @@ internal static class RouteTraceTests
         var player = At(0, 0);
         var folding = new RouteTrace(null, (_, _) => true);
         folding.Update("a", route, player, 0, View, Text);
-        Check(folding.TryNextTurn(player, out var corner, out float ahead) && corner == At(5, -3) && Math.Abs(ahead - 5) < 1e-3,
+        Check(folding.TryNextTurn(player, View, out var corner, out float ahead) && corner == At(5, -3) && Math.Abs(ahead - 5) < 1e-3,
             "a folded jog counts down to the corner ending the spoken stretch");
         var keeping = new RouteTrace(null, (_, _) => false);
         keeping.Update("a", route, player, 0, View, Text);
-        Check(keeping.TryNextTurn(player, out corner, out ahead) && corner == At(0, -3) && Math.Abs(ahead - 3) < 1e-3,
+        Check(keeping.TryNextTurn(player, View, out corner, out ahead) && corner == At(0, -3) && Math.Abs(ahead - 3) < 1e-3,
             "a kept short stretch keeps its countdown");
     }
 
@@ -308,8 +313,181 @@ internal static class RouteTraceTests
             string expected = clear ? Leg("right", 16) : Leg("down", 2);
             Check(spoken.Count == 2 && spoken[1] == expected, $"a rerouted 2-step jog is {(clear ? "folded" : "kept when blocked")}");
             if (clear)
-                Check(trace.TryNextTurn(player, out var corner, out _) && corner == At(19, -3.4f), "the reroute's countdown skips the jog");
+                Check(trace.TryNextTurn(player, View, out var corner, out _) && corner == At(19, -3.4f), "the reroute's countdown skips the jog");
         }
+    }
+
+    private readonly record struct Beep(int Sound, Vector3 Corner, float Ahead);
+
+    // Walks the player through the points in small moves, as Follow does, with the countdown listening: every speech,
+    // every beep with the corner it counted toward, and how close the player came to each beep's corner.
+    private static (List<string> Spoken, List<Beep> Beeps) Trip(RouteTrace trace, string key, Vector3[] route,
+        params Vector3[] through)
+    {
+        var spoken = new List<string>();
+        var beeps = new List<Beep>();
+        var countdown = new TurnCountdown();
+        var left = route.Skip(1).ToList();
+        double now = 0, plan = 0;
+        var player = route[0];
+        if (trace.Update(key, route, player, now, View, Text) is { } first) spoken.Add(first);
+        Listen(trace, countdown, player, beeps);
+        foreach (var to in through)
+        {
+            var from = player;
+            int moves = (int)MathF.Ceiling(Vector3.Distance(from, to) / 0.3f);
+            for (int move = 1; move <= moves; move++)
+            {
+                now += 0.05;
+                player = Vector3.Lerp(from, to, (float)move / moves);
+                // Dropped a little inside the reach radius: a re-plan landing on the very tick the player crosses it
+                // drops the corner before its here beep (logged as passed-early), which these walks are not about.
+                while (left.Count > 1 && ExploredMap.Horizontal(left[0], player) < 0.75f * RouteTrace.ReachRadius) left.RemoveAt(0);
+                Vector3[] fresh = null;
+                if (now - plan >= BeaconState.RouteRefreshSeconds)
+                {
+                    plan = now;
+                    fresh = left.Prepend(player).ToArray();
+                }
+                if (trace.Update(key, fresh, player, now, View, Text) is { } said) spoken.Add(said);
+                Listen(trace, countdown, player, beeps);
+            }
+        }
+        return (spoken, beeps);
+    }
+
+    private static void Listen(RouteTrace trace, TurnCountdown countdown, Vector3 player, List<Beep> beeps)
+    {
+        if (!trace.TryNextTurn(player, View, out var corner, out float ahead))
+        {
+            countdown.Reset();
+            return;
+        }
+        int sound = countdown.Update(corner, ahead, Step, TurnCountdown.DefaultBeeps, TurnCountdown.DefaultDistanceSteps);
+        if (sound >= 0) beeps.Add(new Beep(sound, corner, ahead));
+    }
+
+    private static bool Near(Vector3 a, Vector3 b) => ExploredMap.Horizontal(a, b) <= RouteTrace.CornerTolerance;
+
+    private static string Heard(List<Beep> beeps) =>
+        string.Join(" ", beeps.Select(beep => FormattableString.Invariant($"{beep.Sound}@{beep.Corner.X:F1},{beep.Corner.Z:F1}/{beep.Ahead:F1}")));
+
+    // Two segments in one direction are one spoken stretch, so the countdown runs to where the direction changes and
+    // stays silent at the bend between them: far, near and here once each, all for the real turn.
+    private static void SilentBendCountdown()
+    {
+        Vector3[] route = { At(0, 0), At(0, -6), At(1.5f, -14), At(12, -14), At(12, -26) };
+        var trace = new RouteTrace();
+        var (spoken, beeps) = Trip(trace, "a", route, At(0, -6), At(1.5f, -14), At(12, -14), At(12, -26));
+        Check(spoken.Count == 3 && spoken[0] == Leg("down", 14), $"the bend is silent, the stretch spoken whole ({string.Join(" | ", spoken)})");
+        var turn = At(1.5f, -14);
+        var toTurn = beeps.Where(beep => Near(beep.Corner, turn)).ToList();
+        Check(toTurn.Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }), $"far, near and here for the real turn ({Heard(beeps)})");
+        Check(!beeps.Any(beep => Near(beep.Corner, At(0, -6)) && !Near(beep.Corner, turn)), $"no beep counts to the silent bend ({Heard(beeps)})");
+        Check(toTurn.Count == 3 && toTurn[2].Ahead <= RouteTrace.ReachRadius && toTurn[0].Ahead > 6,
+            $"the first beep 9 steps out along both segments, here at the turn ({Heard(toTurn)})");
+        Check(beeps.Count(beep => beep.Sound == 2) == 2, $"one here for each of the two turns ({Heard(beeps)})");
+    }
+
+    // A folded jog keeps its fold as the player reaches the jog's corner: the countdown runs to the end of the spoken
+    // stretch the whole way and its here sounds there, never early at the jog.
+    private static void FoldHoldsAtTheJog()
+    {
+        Vector3[] route = { At(0, 0), At(0, -3), At(12, -3), At(12, -16) };
+        int asked = 0;
+        var trace = new RouteTrace(null, (_, _) => { asked++; return true; });
+        var (spoken, beeps) = Trip(trace, "a", route, At(0, -3), At(12, -3), At(12, -16));
+        Check(spoken.Count == 2 && spoken[0] == Leg("right", 12) && spoken[1] == Leg("down", 13),
+            $"the folded stretch, then the turn after it ({string.Join(" | ", spoken)})");
+        var turn = At(12, -3);
+        Check(beeps.Count == 3 && beeps.All(beep => Near(beep.Corner, turn)), $"every beep counts to the spoken stretch's end ({Heard(beeps)})");
+        Check(beeps.Select(beep => beep.Sound).SequenceEqual(new[] { 0, 1, 2 }) && beeps[2].Ahead <= RouteTrace.ReachRadius,
+            $"far, near, here, with here at the turn ({Heard(beeps)})");
+        Check(asked == 1, $"the jog's fold is decided once ({asked} line tests)");
+    }
+
+    // A jog folded onto the route's last stretch: the stretch is spoken, and no countdown runs to the destination.
+    private static void FoldOntoTheDestination()
+    {
+        Vector3[] route = { At(0, 0), At(0, -3), At(12, -3) };
+        var trace = new RouteTrace(null, (_, _) => true);
+        var (spoken, beeps) = Trip(trace, "a", route, At(0, -3), At(12, -3));
+        Check(spoken.Count == 1 && spoken[0] == Leg("right", 12), $"the folded last stretch is spoken ({string.Join(" | ", spoken)})");
+        Check(beeps.Count == 0, $"the destination gets no countdown ({Heard(beeps)})");
+        Check(!trace.TryNextTurn(At(0, 0), View, out _, out _), "no turn to count to");
+        // A silent bend before the destination is no turn either.
+        var bend = new RouteTrace();
+        bend.Update("a", new[] { At(0, 0), At(0, -6), At(1.5f, -14) }, At(0, 0), 0, View, Text);
+        Check(!bend.TryNextTurn(At(0, 0), View, out _, out _), "a stretch running on to the destination has no turn");
+    }
+
+    // R2 answers the start stretch itself, so the trace's start is dropped; but if the beacon waits for a route or
+    // straightening fails first, the stretch the trace later speaks is not that answer and is spoken.
+    private static void AnsweredStart()
+    {
+        Vector3[] route = { At(0, 0), At(0, -10), At(10, -10) };
+        var log = new List<string>();
+        var trace = new RouteTrace(log.Add);
+        trace.Answered("a");
+        var spoken = new List<string>();
+        if (trace.Update("a", route, At(0, 0), 0, View, Text) is { } start) spoken.Add(start);
+        Check(spoken.Count == 0 && log.Any(line => line.Contains("suppressed reason=said-by-r2")), "the answered start is dropped and logged");
+        Follow(trace, "a", At(0, 0), At(0, -10), route.Skip(1).ToArray(), 0, spoken);
+        Check(spoken.Count == 1 && spoken[0] == Leg("right", 10), $"later stretches are spoken ({string.Join(" | ", spoken)})");
+
+        // No route while the player walks on: the stretch spoken when one comes is the trace's own.
+        trace = new RouteTrace();
+        trace.Answered("a");
+        double now = 0;
+        var player = At(0, 0);
+        for (int tick = 1; tick <= 20; tick++)
+        {
+            now += 0.05;
+            player = At(0.3f * tick, 0);
+            trace.Waiting("a");
+        }
+        Check(trace.Update("a", new[] { player, At(6, -8), At(20, -8) }, player, now, View, Text) == Leg("down", 8),
+            "after waiting for a route, the first stretch is spoken");
+
+        // Straightening failed first: likewise.
+        trace = new RouteTrace();
+        trace.Answered("a");
+        trace.Unavailable("a", Text);
+        Check(trace.Update("a", route, At(0, 0), 1, View, Text) == Leg("down", 10), "after a failed straightening, the first stretch is spoken");
+
+        // A release before the trace starts forgets the answer.
+        trace = new RouteTrace();
+        trace.Answered("a");
+        trace.End("cancelled");
+        Check(trace.Update("a", route, At(0, 0), 2, View, Text) == Leg("down", 10), "a released answer drops nothing later");
+    }
+
+    // A line test that flickers, as it can near a wall's end: the jog's fold is decided once, so its stretch and the
+    // next are not spoken by turns and the countdown keeps its corner. A long stretch walked up to its corner never
+    // becomes a jog, so the next stretch is still spoken at the corner.
+    private static void FlickeringLine()
+    {
+        int asked = 0;
+        Func<Vector3, Vector3, bool> flicker = (_, _) => asked++ % 2 == 0;
+        Vector3[] jog = { At(0, 0), At(0, -2.5f), At(12, -2.5f), At(12, -16) };
+        var trace = new RouteTrace(null, flicker);
+        var (spoken, beeps) = Trip(trace, "a", jog, At(0, -0.5f), At(0, -1), At(0, -0.5f), At(0, -1.2f), At(0, -2.5f),
+            At(12, -2.5f), At(12, -16));
+        Check(spoken.Count == 2 && spoken[0] == Leg("right", 12) && spoken[1] == Leg("down", 14),
+            $"the jog is decided once and the speech does not alternate ({string.Join(" | ", spoken)})");
+        Check(asked == 1, $"one line test for the jog ({asked})");
+        Check(beeps.Where(beep => beep.Sound >= 0).Select(beep => beep.Corner).Distinct().Count() == 1 &&
+            Near(beeps[0].Corner, At(12, -2.5f)), $"the countdown keeps its corner ({Heard(beeps)})");
+
+        asked = 0;
+        Vector3[] corner = { At(0, 0), At(0, -12), At(12, -12), At(12, -24) };
+        var walk = new RouteTrace(null, flicker);
+        var heardAt = new List<float>();
+        walk.Update("a", corner, At(0, 0), 0, View, Text);
+        for (float z = 0; z >= -12; z -= 0.25f)
+            if (walk.Update("a", null, At(0, z), 0.1, View, Text) != null) heardAt.Add(12 + z);
+        Check(heardAt.Count == 1 && heardAt[0] <= RouteTrace.ReachRadius, $"the next stretch is spoken at the corner, not 4 steps out ({string.Join(",", heardAt)})");
+        Check(asked == 0, $"a stretch first seen long is never line-tested ({asked})");
     }
 
     // Walks the player in small moves, re-planning every 0.4 s as the beacon does: from the player to the corners ahead.

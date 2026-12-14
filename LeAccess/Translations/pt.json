@@ -400,6 +400,8 @@
   "exploration.beacon.unavailable": "Guia indisponível",
   "exploration.trace.unavailable": "Traçado indisponível",
   "exploration.trace.no_route": "Sem rota",
+  "exploration.trace.lock_unavailable": "Bloqueio do traçado indisponível",
+  "exploration.trace.countdown_unavailable": "Sons da contagem regressiva indisponíveis",
   "exploration.scanner.empty": "nada encontrado aqui",
   "exploration.scanner.category_empty": "nenhum resultado de {0} aqui",
   "exploration.scanner.no_selection": "Escolha um destino com Criar e o analógico direito",

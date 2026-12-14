@@ -12,13 +12,12 @@ internal static class TurnCountdownAudio
     private static readonly string[] Resources = { "turn-far", "turn-near", "turn-here" };
     private static readonly Lazy<float[]>[] Clips = { Load(0), Load(1), Load(2) };
     private const double RetrySeconds = 5;
+    private static readonly string[] LoadFailures = new string[3];
+    private static readonly CountdownBeeps Beeps = new(line => Plugin.Log.LogInfo(line));
     private static RadarAudioOutput _output;
-    private static int _pending = -1;
     private static float _gain;
     private static double _nextRetry;
     private static string _lastFailure;
-
-    internal static string LastFailure { get; private set; }
 
     /// <summary>The sound as centred stereo at the given gain (volume percent as a factor); empty when it did not load.</summary>
     internal static float[] Build(int sound, float gain)
@@ -33,32 +32,37 @@ internal static class TurnCountdownAudio
         return samples;
     }
 
-    internal static void Queue(int sound, int volume)
+    /// <summary>
+    /// Queues a due beep; where describes it for the log. True the first time this session a beep cannot play because
+    /// its sound failed to load: the caller says so once.
+    /// </summary>
+    internal static bool Queue(int sound, int volume, string where)
     {
-        if (volume <= 0) return;
-        _pending = sound;
-        _gain = volume / 100f;
+        bool loaded = sound >= 0 && sound < Clips.Length && Clips[sound].Value.Length > 0;
+        string failure = sound >= 0 && sound < LoadFailures.Length ? LoadFailures[sound] : "no such sound";
+        bool unavailable = Beeps.Queue(sound, where, loaded, failure, volume);
+        if (Beeps.Pending >= 0) _gain = volume / 100f;
+        return unavailable;
     }
 
     // Every frame: plays the waiting beep when the output is free; a newer beep replaces one still waiting.
     internal static void Play(double now, int bufferMilliseconds)
     {
-        if (_pending < 0) return;
+        if (Beeps.Pending < 0) return;
         if (!EnsureOutput(now, bufferMilliseconds) || _output.IsPlaying) return;
-        var samples = Build(_pending, _gain);
-        _pending = -1;
-        if (samples.Length > 0) _output.Play(samples);
+        _output.Play(Build(Beeps.Take(), _gain));
     }
 
     internal static void Silence()
     {
-        _pending = -1;
+        Beeps.Drop("silenced");
         _output?.Silence();
     }
 
     internal static void Cleanup()
     {
         Silence();
+        Beeps.Reset();
         _output?.Dispose();
         _output = null;
         _nextRetry = 0;
@@ -104,8 +108,8 @@ internal static class TurnCountdownAudio
         }
         catch (Exception ex)
         {
-            LastFailure = $"{name}: {ex.Message}";
-            Plugin.Log.LogWarning($"Turn countdown sound unavailable: {LastFailure}");
+            LoadFailures[sound] = $"{name}:{ex.GetType().Name}";
+            Plugin.Log.LogWarning($"Turn countdown sound unavailable: {name}: {ex.Message}");
             return Array.Empty<float>();
         }
     });
