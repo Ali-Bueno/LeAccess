@@ -16,10 +16,32 @@ internal sealed class TurnCountdown
 
     private Vector3? _corner;
     // How many of this corner's beeps are spent: played, or passed before the corner was first seen.
-    private int _spent;
+    private int _spent, _beeps;
+    private Skip? _skip;
+
+    /// <summary>A countdown dropped before its last beep: the corner it counted toward and the sound that never played.</summary>
+    internal readonly record struct Skip(Vector3 Corner, int Sound);
+
+    /// <summary>The countdown dropped since the last call, once; null when none. For the log only.</summary>
+    internal Skip? TakeSkip()
+    {
+        var skip = _skip;
+        _skip = null;
+        return skip;
+    }
 
     /// <summary>Forget the corner: guidance ended, the trace turned off or the route went away.</summary>
-    internal void Reset() => _corner = null;
+    internal void Reset()
+    {
+        NoteSkip();
+        _corner = null;
+    }
+
+    // The last beep is the only one that matters; one corner is reported once.
+    private void NoteSkip()
+    {
+        if (_corner is { } corner && _spent < _beeps) _skip = new Skip(corner, Sounds - 1);
+    }
 
     /// <summary>
     /// The sound (0 far, 1 near, 2 here) to play now, or -1. corner is the next turn and ahead how far it lies along
@@ -31,12 +53,14 @@ internal sealed class TurnCountdown
         beeps = Math.Clamp(beeps, 0, MaxBeeps);
         if (beeps == 0 || !(stepLength > 0) || !float.IsFinite(ahead))
         {
-            Reset();
+            _corner = null;
             return -1;
         }
         bool fresh = _corner is not { } known || ExploredMap.Horizontal(known, corner) > RouteTrace.CornerTolerance;
+        if (fresh) NoteSkip();
         // Jitter within the tolerance is the same corner: follow it without starting over.
         _corner = corner;
+        _beeps = beeps;
         if (fresh) _spent = 0;
         int due = -1, passed = 0;
         for (int beep = 0; beep < beeps; beep++)

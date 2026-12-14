@@ -192,6 +192,8 @@ Log lines, all `[Route trace]`:
 - `ended reason=..` when guidance ends, is retargeted (`new-guidance`) or the trace is turned off.
 - `speech not accepted text=..` when the screen reader refuses a line, and `straightening failed: ..` when `Corners`
   throws.
+- `countdown skipped sound=2 reason=.. turn=x,z` when a countdown is dropped before its last beep. Log only, no
+  sound. `TurnCountdown.TakeSkip` reports it; the beacon names the reason from `RouteTrace.Passes` and `Reroutes`.
 
 Tests, in `tests/LeAccess.Exploration.Tests/RouteTraceTests.cs`:
 
@@ -199,7 +201,7 @@ Tests, in `tests/LeAccess.Exploration.Tests/RouteTraceTests.cs`:
   and up once each.
 - `TurnCountdownTests.cs` walks toward a corner and hears far, near and here once each at the right distances; jitter
   and a drifting corner refire nothing; a corner switch resets the count and beeps already passed don't play late;
-  two and one beeps use the last files; zero beeps is silent.
+  two and one beeps use the last files; zero beeps is silent; a dropped countdown reports one skip.
 - `JoinedStretches`, `SameDirectionReplan`, `NewDirectionMidLeg` (one speech, after the grace period), `CornerJitter`
   (corners moved up to a cell, a sideways drift between plans and a one-plan stray route stay silent),
   `TargetSwitch`, `SpeechLead`, `FloorChange`, `Unavailable` and `Repeat`.
@@ -220,9 +222,11 @@ turn.
 - The cue uses a rising pitch, not panning, so it works with one ear. Ratified 2026-12-13. Defaults are unratified
   until heard.
 - Corners match within 1.5 cells (`RouteTrace.CornerTolerance`, 3 units). Straightening snaps corners to cell
-  centres, so grid noise moves a corner by one cell, diagonals included (2.8 units). Unratified.
+  centres, so grid noise moves a corner by one cell, diagonals included (2.8 units). Ratified by play 2026-12-13
+  (two live sessions, played without objection).
 - A mismatch must last 0.8 s (`MismatchGraceSeconds`, two more re-plans) before it counts as a route change. One
-  re-plan is too short to ride out noise, and longer delays the new direction after a wrong turn. Unratified.
+  re-plan is too short to ride out noise, and longer delays the new direction after a wrong turn. Ratified by play
+  2026-12-13 (two live sessions, played without objection).
 - At lead 0 a corner is reached a cell short of it (`ReachRadius`), measured along its stretch rather than in a
   straight line. `Corners` already folds a corner within a cell of the player into the next stretch. A straight-line
   radius missed corners the player rounded wide, and the U test only spoke them on the following re-plan. Unratified.
@@ -231,9 +235,11 @@ turn.
   re-plans when a segment sits on a sector boundary; position identity plus the same-direction rule keeps that
   quiet. A true turn always changes direction. Unratified.
 - The countdown has its own volume and output, because the beacon's `Volume` at 0 is the setup the trace is meant for.
-  The beep distances are spaced between the reach radius and `TraceCountdownDistance` steps. Unratified.
-- R2 starts trace-mode guidance, ratified 2026-12-13: it is the trace lock, working like Cross (the same entry cancels),
-  with Circle repeating the current stretch while tracing. `RouteTrace` became `TraceBeaconGuidance`; unreleased, so no
+  The beep distances are spaced between the reach radius and `TraceCountdownDistance` steps. The default of 3 beeps
+  over 9 steps is ratified by play 2026-12-13: the log shows beeps at about 8.9, 5.2 and 1.9 units and the player
+  reported it working. The separate volume and output are unratified.
+- R2 starts trace-mode guidance, ratified 2026-12-13 and in use in play that day: it is the trace lock, working like
+  Cross (the same entry cancels), with Circle repeating the current stretch while tracing. `RouteTrace` became `TraceBeaconGuidance`; unreleased, so no
   migration.
 - The repeat query never says "no route" when a route exists; under one step left it reads as one step.
   Ratified 2026-12-13.
@@ -242,3 +248,11 @@ turn.
 - Short stretches fold only when the line past them is clear, ratified 2026-12-13. A current stretch under four steps is
   skipped in favour of the next when the straight NavMesh line from the player to the corner after it is clear, and
   spoken when blocked, since some short jogs are what get you past a wall's end.
+- Short jogs whose line is blocked are kept and spoken. Ratified by play 2026-12-13: two `kept-short reason=blocked`
+  lines in live play, no objection. Folding itself (the clear-line case) is still unratified: no `folded` line has
+  appeared in play yet.
+- Holding the mod button suppresses the game's R2 (ability 5), the trigger's Rewired element included. Ratified by
+  play 2026-12-13: the player confirmed mod button + R2 does not cast ability 5.
+- A countdown dropped before its last beep (the player passed the corner early, the route changed or ended) logs
+  `[Route trace] countdown skipped sound=2 reason=passed-early|reroute|corner-switch|route-ended|ended turn=x,z`, and
+  nothing is played or spoken, so a missing "here" beep can be told from a countdown that never ran.

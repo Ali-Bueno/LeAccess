@@ -344,18 +344,34 @@ internal static class ExplorationBeacon
         if (!Trace.TryNextTurn(player, out var corner, out float ahead))
         {
             Countdown.Reset();
+            LogSkip("route-ended");
             return;
         }
         int sound = Countdown.Update(corner, ahead, step, _countdownBeeps.Value, _countdownDistance.Value);
+        LogSkip("corner-switch");
         if (sound < 0) return;
         TurnCountdownAudio.Queue(sound, _countdownVolume.Value);
         Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
             $"[Route trace] countdown sound={sound} ahead={ahead:F1} turn={corner.X:F1},{corner.Z:F1}"));
     }
 
+    // A countdown dropped before its last beep: a log line only. The trace says why the corner went.
+    private static int _loggedPasses, _loggedReroutes;
+
+    private static void LogSkip(string fallback)
+    {
+        string reason = Trace.Passes != _loggedPasses ? "passed-early" : Trace.Reroutes != _loggedReroutes ? "reroute" : fallback;
+        _loggedPasses = Trace.Passes;
+        _loggedReroutes = Trace.Reroutes;
+        if (Countdown.TakeSkip() is not { } skip) return;
+        Plugin.Log.LogInfo(string.Create(CultureInfo.InvariantCulture,
+            $"[Route trace] countdown skipped sound={skip.Sound} reason={reason} turn={skip.Corner.X:F1},{skip.Corner.Z:F1}"));
+    }
+
     private static void StopCountdown()
     {
         Countdown.Reset();
+        LogSkip("ended");
         TurnCountdownAudio.Silence();
     }
 

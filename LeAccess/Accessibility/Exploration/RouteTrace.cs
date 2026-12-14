@@ -39,6 +39,10 @@ internal sealed class RouteTrace
     // Where in _corners the countdown's turn lies when the stretch now due folded a short one away; -1 otherwise.
     private int _foldedTurn = -1;
 
+    /// <summary>How often the held corners were replaced because a corner was passed, or because the route changed.</summary>
+    internal int Passes { get; private set; }
+    internal int Reroutes { get; private set; }
+
     internal RouteTrace(Action<string> log = null, Func<Vector3, Vector3, bool> clear = null)
     {
         _log = log;
@@ -183,6 +187,8 @@ internal sealed class RouteTrace
 
     private void Accept(IReadOnlyList<Vector3> fresh, string cause)
     {
+        if (cause == "passed") Passes++;
+        else if (cause == "reroute") Reroutes++;
         _corners.Clear();
         _corners.AddRange(fresh);
         _cause = cause;

@@ -18,6 +18,7 @@ internal static class TurnCountdownTests
         CornerSwitch();
         FewerBeeps();
         Off();
+        Skipped();
     }
 
     // Walks the stretch from 20 units out down to the corner in small moves; returns the sounds with where each fired.
@@ -82,6 +83,30 @@ internal static class TurnCountdownTests
         countdown.Reset();
         Check(countdown.Update(late, 3, Step, 3, Distance) < 0 && Walk(countdown, late, 3, -1, 3).Count == 1,
             "after a reset the corner is new again: seen inside the range, only here is left");
+    }
+
+    private static void Skipped()
+    {
+        var countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        Check(countdown.TakeSkip() is null, "a countdown still running reports no skip");
+        // The corner is dropped before the here beep: reported once, with the corner and the here sound.
+        var other = new Vector3(30, 0, 0);
+        countdown.Update(other, 8, Step, 3, Distance);
+        var skip = countdown.TakeSkip();
+        Check(skip is { Sound: 2 } && skip.Value.Corner == Corner, "a corner switch before here reports the dropped corner and sound 2");
+        Check(countdown.TakeSkip() is null, "a skip is reported once");
+        // A countdown that finished, or a corner jitter, reports nothing.
+        Walk(countdown, other, 8, -1, 3);
+        countdown.Update(new Vector3(60, 0, 0), 20, Step, 3, Distance);
+        Check(countdown.TakeSkip() is null, "a countdown that played its here beep is not a skip");
+        // Reset mid-count (route ended) reports; turning the beeps off does not.
+        countdown.Update(new Vector3(60, 0, 0), 5, Step, 3, Distance);
+        countdown.Reset();
+        Check(countdown.TakeSkip() is { Sound: 2 }, "a reset mid-count reports the skip");
+        countdown.Update(Corner, 20, Step, 3, Distance);
+        countdown.Update(Corner, 20, Step, 0, Distance);
+        Check(countdown.TakeSkip() is null, "turning the beeps off is not a skip");
     }
 
     private static void FewerBeeps()
