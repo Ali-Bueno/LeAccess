@@ -36,6 +36,8 @@ internal static class RouteTraceTests
         SpeechLead();
         FloorChange();
         HereAtTheCrossing();
+        HereAtTheLastTurn();
+        NoHereOnAReroute();
         Unavailable();
         Repeat();
         ShortJogs();
@@ -328,6 +330,7 @@ internal static class RouteTraceTests
         var spoken = new List<string>();
         var beeps = new List<Beep>();
         var countdown = new TurnCountdown();
+        _seenPasses = _seenReroutes = 0;
         var left = route.Skip(1).ToList();
         double now = 0, plan = 0;
         var player = route[0];
@@ -356,14 +359,19 @@ internal static class RouteTraceTests
         return (spoken, beeps);
     }
 
+    // What the beacon has already seen of the trace's counts, as it reads them to tell a passed corner from a reroute.
+    private static int _seenPasses, _seenReroutes;
+
     private static void Listen(RouteTrace trace, TurnCountdown countdown, Vector3 player, List<Beep> beeps)
     {
-        if (!trace.TryNextTurn(player, View, out var corner, out float ahead))
-        {
-            countdown.Reset();
-            return;
-        }
-        int sound = countdown.Update(corner, ahead, Step, TurnCountdown.DefaultBeeps, TurnCountdown.DefaultDistanceSteps);
+        bool passed = trace.Passes != _seenPasses && trace.Reroutes == _seenReroutes;
+        _seenPasses = trace.Passes;
+        _seenReroutes = trace.Reroutes;
+        int sound;
+        Vector3 corner = default;
+        float ahead = 0;
+        if (!trace.TryNextTurn(player, View, out corner, out ahead)) sound = countdown.Ended(passed);
+        else sound = countdown.Update(corner, ahead, Step, TurnCountdown.DefaultBeeps, TurnCountdown.DefaultDistanceSteps, passed);
         if (sound < 0) return;
         // A corner reached at a re-plan sounds its here beep for itself, as the beacon logs it.
         beeps.Add(countdown.TakeReached() is { } reached ? new Beep(sound, reached.Corner, reached.Ahead) : new Beep(sound, corner, ahead));
@@ -404,6 +412,53 @@ internal static class RouteTraceTests
             var toTurn = beeps.Where(beep => Near(beep.Corner, turn)).Select(beep => beep.Sound).ToList();
             Check(toTurn.SequenceEqual(new[] { 0, 1, 2 }), $"far, near and here for a corner crossed at a re-plan, length {length:F1} ({Heard(beeps)})");
         }
+    }
+
+    // The last turn before arrival is still a turn: its next stretch runs to the destination, so the trace has no next
+    // turn once the corner is crossed, and here still plays for it.
+    private static void HereAtTheLastTurn()
+    {
+        for (float length = 20; length < 22.5f; length += 0.3f)
+        {
+            Vector3[] route = { At(0, 0), At(0, -length), At(12, -length) };
+            var (_, beeps) = Trip(new RouteTrace(), "a", route, At(0, -length), At(12, -length));
+            var turn = At(0, -length);
+            var toTurn = beeps.Where(beep => Near(beep.Corner, turn)).Select(beep => beep.Sound).ToList();
+            Check(toTurn.SequenceEqual(new[] { 0, 1, 2 }), $"far, near and here for the last turn before arrival, length {length:F1} ({Heard(beeps)})");
+        }
+    }
+
+    // A route that changes under a corner the player is almost at is no turn: here never plays for the old corner.
+    private static void NoHereOnAReroute()
+    {
+        var lines = new List<string>();
+        var trace = new RouteTrace(lines.Add);
+        var countdown = new TurnCountdown();
+        var beeps = new List<Beep>();
+        _seenPasses = _seenReroutes = 0;
+        Vector3[] route = { At(0, 0), At(0, -20), At(12, -20), At(12, -34) };
+        double now = 0;
+        trace.Update("a", route, route[0], now, View, Text);
+        Listen(trace, countdown, route[0], beeps);
+        // Walk to within a few units of the corner, then a new route sends the player elsewhere.
+        var near = At(0, -16);
+        for (float z = -2; z >= -16; z -= 0.5f)
+        {
+            now += 0.05;
+            var player = At(0, z);
+            trace.Update("a", null, player, now, View, Text);
+            Listen(trace, countdown, player, beeps);
+        }
+        Vector3[] other = { near, At(-14, -16), At(-14, -40) };
+        for (int tick = 0; tick < 4; tick++)
+        {
+            now += BeaconState.RouteRefreshSeconds;
+            trace.Update("a", other, near, now, View, Text);
+            Listen(trace, countdown, near, beeps);
+        }
+        Check(trace.Reroutes == 1, $"the route changed ({trace.Reroutes} reroutes)");
+        Check(!beeps.Any(beep => beep.Sound == 2), $"no here for a corner that left the route by a reroute ({Heard(beeps)})");
+        Check(countdown.TakeSkip() is { Sound: 2 }, "the dropped countdown is a skip, logged as a reroute by the beacon");
     }
 
     // A folded jog keeps its fold as the player reaches the jog's corner: the countdown runs to the end of the spoken

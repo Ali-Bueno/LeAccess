@@ -58,6 +58,25 @@ internal sealed class TurnCountdown
         _corner = null;
     }
 
+    /// <summary>
+    /// The route no longer has a next turn: the corner the countdown followed was the last before the destination and
+    /// has left it. passed says the trace found the player walked past it; a route change is never a reached corner.
+    /// Returns the here sound when the corner was reached, else -1 with the countdown dropped as by Reset.
+    /// </summary>
+    internal int Ended(bool passed)
+    {
+        _reached = null;
+        int sound = -1;
+        if (passed && _corner is { } gone && _spent < _beeps && _ahead <= ReachedAtReplan)
+        {
+            sound = Sounds - 1;
+            _reached = new Reached(gone, _ahead);
+            _spent = _beeps;
+        }
+        Reset();
+        return sound;
+    }
+
     // The last beep is the only one that matters; one corner is reported once.
     private void NoteSkip()
     {
@@ -67,9 +86,10 @@ internal sealed class TurnCountdown
     /// <summary>
     /// The sound (0 far, 1 near, 2 here) to play now, or -1. corner is the next turn and ahead how far it lies along
     /// its stretch. A corner not seen before starts a fresh countdown, and beeps already passed for it stay silent.
-    /// Each beep fires once per corner, however the distance jitters.
+    /// Each beep fires once per corner, however the distance jitters. cornerPassed says the trace found the player walked
+    /// past the old corner since the last look; only then can a corner that vanished count as reached, never on a reroute.
     /// </summary>
-    internal int Update(Vector3 corner, float ahead, float stepLength, int beeps, int distanceSteps)
+    internal int Update(Vector3 corner, float ahead, float stepLength, int beeps, int distanceSteps, bool cornerPassed = false)
     {
         beeps = Math.Clamp(beeps, 0, MaxBeeps);
         if (beeps == 0 || !(stepLength > 0) || !float.IsFinite(ahead))
@@ -80,7 +100,7 @@ internal sealed class TurnCountdown
         _reached = null;
         bool fresh = _corner is not { } known || ExploredMap.Horizontal(known, corner) > RouteTrace.CornerTolerance;
         int arrived = -1;
-        if (fresh && _corner is { } gone && _spent < _beeps && _ahead <= ReachedAtReplan)
+        if (fresh && cornerPassed && _corner is { } gone && _spent < _beeps && _ahead <= ReachedAtReplan)
         {
             // The old corner left the route with the player at it: reached, so its last beep sounds now.
             arrived = Sounds - 1;

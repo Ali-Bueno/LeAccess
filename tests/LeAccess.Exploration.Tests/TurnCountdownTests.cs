@@ -146,19 +146,37 @@ internal static class TurnCountdownTests
         var countdown = new TurnCountdown();
         Walk(countdown, Corner, 20, 3, 3);
         countdown.Update(Corner, TurnCountdown.ReachedAtReplan - 0.1f, Step, 3, Distance);
-        int sound = countdown.Update(other, 20, Step, 3, Distance);
+        int sound = countdown.Update(other, 20, Step, 3, Distance, cornerPassed: true);
         Check(sound == 2 && countdown.TakeReached() is { } reached && reached.Corner == Corner, "a corner last seen within the margin sounds here when it vanishes");
         Check(countdown.TakeSkip() is null && countdown.TakeReached() is null, "a reached corner is no skip, and reported once");
 
         countdown = new TurnCountdown();
         Walk(countdown, Corner, 20, 3, 3);
         countdown.Update(Corner, TurnCountdown.ReachedAtReplan + 1f, Step, 3, Distance);
-        Check(countdown.Update(other, 20, Step, 3, Distance) < 0 && countdown.TakeReached() is null, "a corner cut well early stays silent");
+        Check(countdown.Update(other, 20, Step, 3, Distance, cornerPassed: true) < 0 && countdown.TakeReached() is null, "a corner cut well early stays silent");
         Check(countdown.TakeSkip() is { Sound: 2 }, "a corner cut well early is a skip");
 
         countdown = new TurnCountdown();
         Walk(countdown, Corner, 20, -1, 3);
-        Check(countdown.Update(other, 20, Step, 3, Distance) < 0 && countdown.TakeSkip() is null, "a corner whose here already played sounds nothing more");
+        Check(countdown.Update(other, 20, Step, 3, Distance, cornerPassed: true) < 0 && countdown.TakeSkip() is null, "a corner whose here already played sounds nothing more");
+
+        // A corner that left by a reroute is never reached, however near it was.
+        countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        countdown.Update(Corner, 4f, Step, 3, Distance);
+        Check(countdown.Update(other, 20, Step, 3, Distance, cornerPassed: false) < 0 && countdown.TakeReached() is null, "a corner that left by a reroute plays no here");
+        Check(countdown.TakeSkip() is { Sound: 2 }, "a corner that left by a reroute is a skip");
+
+        // The last turn before arrival: no next turn remains, and a passed corner still sounds here.
+        countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        countdown.Update(Corner, 4f, Step, 3, Distance);
+        Check(countdown.Ended(passed: true) == 2 && countdown.TakeReached() is { } last && last.Corner == Corner, "the last turn sounds here when passed");
+        Check(countdown.TakeSkip() is null, "the last turn passed is no skip");
+        countdown = new TurnCountdown();
+        Walk(countdown, Corner, 20, 3, 3);
+        countdown.Update(Corner, 4f, Step, 3, Distance);
+        Check(countdown.Ended(passed: false) < 0 && countdown.TakeReached() is null && countdown.TakeSkip() is { Sound: 2 }, "the last turn lost by a reroute plays no here and is a skip");
     }
 
     private static void FewerBeeps()

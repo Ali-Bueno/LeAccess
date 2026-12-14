@@ -76,7 +76,8 @@ mod's NAudio output.
 - Which corner. The countdown counts to the end of the stretch that is spoken: the corner where the direction
   changes, with same-direction segments joined and a folded jog skipped, so it is silent at bends the speech passes
   over and its last beep means "turn now". When that stretch runs to the destination there is no countdown: the
-  destination is not a turn. It ignores the speech lead, so with a lead the next stretch is spoken early and the count
+  destination is not a turn. The last turn before arrival is a turn, though: its count runs as any other, and its
+  here beep sounds under the reached rule below when the corner leaves the route. It ignores the speech lead, so with a lead the next stretch is spoken early and the count
   still runs to the corner.
 - Distance. How far that corner lies ahead along the stretch: along the segment the player is on (the same
   `RouteTrace.Ahead` the speech uses, from the trace's held corners), plus the segments after it up to the corner.
@@ -89,11 +90,17 @@ mod's NAudio output.
   the countdown has not seen before starts a fresh count, and the beeps whose distance is already behind it count as
   spent and do not play late. Walking fast across several distances in one look plays only the latest beep.
 - Reached at a re-plan. `Corners` drops a corner within one cell of the player, which is also the reach radius, so
-  the corner can leave the route on the tick the player crosses it, before the countdown's last look. A corner that
-  vanishes unplayed counts as reached when its last measured distance was within `TurnCountdown.ReachedAtReplan`: the
-  reach radius plus the travel of one 0.4 s re-plan at `FastestWalkSpeed` (8 units a second, an estimate not yet
-  checked in play). Its here beep then sounds, and the next stretch is spoken as usual. Further out, the player cut the
-  corner early and the countdown is dropped as `passed-early`.
+  the corner can leave the route on the tick the player crosses it, before the countdown's last look. The cause comes
+  from the trace's own matching, never from distance: the beacon tells the countdown the corner was passed only when
+  `RouteTrace.Passes` advanced and `Reroutes` did not, meaning the fresh corners matched the held tail from further
+  along. Then a corner that vanishes unplayed counts as reached when its last measured distance was within
+  `TurnCountdown.ReachedAtReplan`: the reach radius plus the travel of one 0.4 s re-plan at `FastestWalkSpeed` (8
+  units a second, an estimate not yet checked in play). Its here beep sounds, and the next stretch is spoken as
+  usual. This holds when the corner's next stretch runs to the destination too (`TurnCountdown.Ended`). Passed but
+  last measured further out, the player cut the corner early and the countdown is dropped as `passed-early`. A route
+  change, a mismatch that outlasted the grace period, never plays here, however near the corner was: the old
+  corner's countdown is dropped and logged `reason=reroute`, since a turn-now for a corner no longer on the route is
+  a false instruction.
 - Resets. Turning the trace off, losing the route, a release or a new guidance, or turning the beeps to 0, forgets the
   corner. After that the next corner seen is new.
 
