@@ -353,3 +353,8 @@ turn.
   inflation was there since phase one, harmless until 54e36b9 used it. The dropped here beside the line came with
   54e36b9; a73c568 hid it (it sounded here for any vanished corner) and 0c5457e brought it back. Not yet heard in
   play.
+- Re-guidance while off the line: when the player moves off the route, for example while fighting, the fresh route
+  keeps the same tail beyond the next corner but gains a short lead-in back to it, and the trace speaks that new
+  direction. Considered 2026-12-13: stay silent while only a short lead-in changes, and speak once the player is about
+  the countdown distance off the route. Not adopted: the current behaviour was judged fine in play (28 route changes
+  in one session, most of them this case), and Circle answers on demand either way.
