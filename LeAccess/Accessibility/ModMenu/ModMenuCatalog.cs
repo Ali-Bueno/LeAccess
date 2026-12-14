@@ -83,6 +83,11 @@ internal static class ModMenuCatalog
             {
                 new("Volume", "beacon_volume", SettingUnit.Percent, 5),
                 new("RepeatSpeed", "beacon_repeat_speed", SettingUnit.Percent, 25),
+                new("TraceBeaconGuidance", "beacon_trace_guidance"),
+                new("TraceSpeechLead", "beacon_trace_lead", SettingUnit.None, 1),
+                new("TraceCountdownBeeps", "beacon_trace_beeps", SettingUnit.None, 1, ZeroText: "menu.value.beeps_off"),
+                new("TraceCountdownDistance", "beacon_trace_distance", SettingUnit.None, 1),
+                new("TraceCountdownVolume", "beacon_trace_volume", SettingUnit.Percent, 10),
                 new("ExploreRadius", "beacon_explore_radius", SettingUnit.Metres, 1),
                 new("TownFullyExplored", "beacon_town"),
                 new("AudioBufferMilliseconds", "beacon_buffer", SettingUnit.Milliseconds, 10, Restart: true),

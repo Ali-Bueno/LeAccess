@@ -76,13 +76,16 @@ internal static class ExplorationAccessibility
             if (ExplorationInput.MenuOpenedThisFrame) ExplorationBeacon.PlayMenuClick();
             bool scannerCommand = command is ExplorationCommand.CategoryPrevious or ExplorationCommand.CategoryNext or
                 ExplorationCommand.EntryPrevious or ExplorationCommand.EntryNext or ExplorationCommand.Lock or
-                ExplorationCommand.RepeatEntry;
+                ExplorationCommand.RepeatEntry or ExplorationCommand.TraceLock;
             if (gameplay && (now >= _nextRefresh || scannerCommand))
             {
                 _nextRefresh = now + RefreshSeconds;
                 Refresh(now);
             }
             if (gameplay && scannerCommand) Handle(command);
+            // R2 on a pad whose trigger element is unknown: its ability is not held back, so the chord does nothing.
+            if (gameplay && command == ExplorationCommand.TraceLockUnavailable)
+                Speak(ModText.Get("exploration.trace.lock_unavailable"), interrupt: true);
             ExplorationFeedback.Update(gameplay, now);
             string beaconText = ExplorationBeacon.Update(gameplay, LockedTarget());
             if (beaconText != null) Speak(beaconText, interrupt: false);
@@ -163,18 +166,51 @@ internal static class ExplorationAccessibility
             ExplorationCommand.CategoryNext => Catalog.StepCategory(1, Entries, player, forward, right, step, text),
             ExplorationCommand.EntryPrevious => Catalog.StepEntry(-1, Entries, player, forward, right, step, text),
             ExplorationCommand.EntryNext => Catalog.StepEntry(1, Entries, player, forward, right, step, text),
-            ExplorationCommand.RepeatEntry => Catalog.RepeatSelected(Entries, player, forward, right, step, text),
+            ExplorationCommand.RepeatEntry => TraceRepeatChoice() == RepeatChoice.Stretch
+                ? ExplorationBeacon.StretchNow(player, forward, right, step)
+                : Catalog.RepeatSelected(Entries, player, forward, right, step, text),
+            ExplorationCommand.TraceLock => TraceLock(player, forward, right, step),
             _ => Lock()
         };
         Speak(sentence, interrupt: true);
     }
 
+    // The entry Cross would lock: a way entry stands for the target it leads toward.
+    private static ExplorationEntry? LockEntry(out string way)
+    {
+        var selected = Catalog.Selected(Entries);
+        way = selected is { } chosen ? ExplorationCatalog.OpeningKey(chosen) : null;
+        return way != null ? Catalog.WaysTarget : selected;
+    }
+
+    private static RepeatChoice TraceRepeatChoice() =>
+        TraceGuide.Repeat(ExplorationBeacon.LockedKey != null, ExplorationBeacon.Mode, ExplorationBeacon.TraceBeaconGuidance);
+
+    // R2: the same lock as Cross, in trace mode; the locked entry cancels, or switches a beacon lock to trace.
+    private static string TraceLock(System.Numerics.Vector3 player, System.Numerics.Vector3 forward,
+        System.Numerics.Vector3 right, float step)
+    {
+        var entry = LockEntry(out string way);
+        string selected = entry is { } chosen ? ExplorationTarget.From(chosen).Key : null;
+        var action = TraceGuide.Decide(selected, ExplorationBeacon.LockedKey, ExplorationBeacon.Mode);
+        Plugin.Log.LogInfo($"[Route trace] R2 action={action} selected={selected ?? "none"} locked={ExplorationBeacon.LockedKey ?? "none"}");
+        switch (action)
+        {
+            case TraceAction.Empty: return ModText.Get("exploration.scanner.empty");
+            case TraceAction.Cancel: return ExplorationBeacon.Cancel();
+            case TraceAction.SwitchToTrace:
+                ExplorationBeacon.SwitchToTrace();
+                return ExplorationBeacon.StretchNow(player, forward, right, step, traceStart: true);
+        }
+        _lastTarget = ExplorationTarget.From(entry.Value);
+        return ExplorationBeacon.Lock(_lastTarget.Value, way, GuidanceMode.Trace)
+            ?? ExplorationBeacon.StretchNow(player, forward, right, step, traceStart: true);
+    }
+
     // A way entry locks the target it leads toward, starting by that way.
     private static string Lock()
     {
-        var selected = Catalog.Selected(Entries);
-        string way = selected is { } chosen ? ExplorationCatalog.OpeningKey(chosen) : null;
-        var entry = way != null ? Catalog.WaysTarget : selected;
+        var entry = LockEntry(out string way);
         if (entry is not { } target)
             return ModText.Get(ExplorationInput.LeftStickIsModifier ? "exploration.scanner.no_selection_l3" : "exploration.scanner.no_selection");
         _lastTarget = ExplorationTarget.From(target);

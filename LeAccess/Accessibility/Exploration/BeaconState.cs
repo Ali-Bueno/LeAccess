@@ -73,6 +73,8 @@ internal sealed class BeaconState
     internal bool Routed => _routed;
     internal float RouteLength { get; private set; }
     internal BeaconWay? Way => _locked ? _way : null;
+    /// <summary>The route being followed, as last planned from the player; empty when there is none.</summary>
+    internal IReadOnlyList<Vector3> Path => _path;
 
     /// <summary>How long a way just entered keeps the beacon before the next is chosen: the map's time to take in new ground.</summary>
     internal double WaySettleSeconds { get; set; }

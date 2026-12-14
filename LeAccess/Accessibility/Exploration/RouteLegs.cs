@@ -44,15 +44,22 @@ internal static class RouteLegs
         for (int index = 0; index < Math.Min(limit, spoken.Count); index++)
         {
             var (leg, steps) = spoken[index];
-            string part = text("exploration.route_leg", text(leg.Direction),
-                steps == 1 ? text("exploration.steps_one") : text("exploration.steps_many", steps));
-            // A stretch that changes floor says so, with the same floor height as the level phrase.
-            if (float.IsFinite(levelHeight) && levelHeight > 0 && Math.Abs(leg.Rise) >= levelHeight)
-                part = text(leg.Rise > 0 ? "exploration.route_leg_up" : "exploration.route_leg_down", part);
+            string part = Phrase(leg, steps, levelHeight, text);
             phrase = phrase == null ? part : text("exploration.route_leg_then", phrase, part);
         }
         int left = spoken.Count - limit;
         return left <= 0 ? phrase
             : text(left == 1 ? "exploration.route_legs_more_one" : "exploration.route_legs_more_many", phrase, left);
+    }
+
+    /// <summary>One stretch as spoken: its direction and steps, and the floor change when it climbs or descends one.</summary>
+    internal static string Phrase(RouteLeg leg, int steps, float levelHeight, ExplorationText text)
+    {
+        string part = text("exploration.route_leg", text(leg.Direction),
+            steps == 1 ? text("exploration.steps_one") : text("exploration.steps_many", steps));
+        // A stretch that changes floor says so, with the same floor height as the level phrase.
+        if (float.IsFinite(levelHeight) && levelHeight > 0 && Math.Abs(leg.Rise) >= levelHeight)
+            part = text(leg.Rise > 0 ? "exploration.route_leg_up" : "exploration.route_leg_down", part);
+        return part;
     }
 }

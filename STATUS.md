@@ -85,6 +85,9 @@ unheard by players unless a known issue says otherwise.
   descriptions are off by default by the user's choice ([zones](reference/zone-reading.md),
   [landmarks](reference/map-landmarks.md), [sections](reference/map-sections.md), [surfaces](reference/map-surfaces.md)).
 - Update check: says at startup when GitHub has a newer release ([updates](reference/updates.md)).
+- Route trace: speaks the beacon's route stretch by stretch ("left 12 steps"), with an optional three-beep turn
+  countdown; R2 starts trace guidance and Circle repeats the stretch. Played live 2026-12-13
+  ([route trace](reference/route-trace.md)).
 - Removed: objective orientation and automatic orientation (replaced by the scanner) and the quest ping
   ([objective](reference/objective-orientation.md), [automatic](reference/automatic-orientation.md)).
 
@@ -103,6 +106,7 @@ unheard by players unless a known issue says otherwise.
 - Enemy life is spoken for bosses and elites only. Not read: the Bazaar listing form's slot focus, remote players'
   class.
 - In the Risen Lake (C40), unexplored area 7 lies on an unreachable island of the lake floor.
+- Route trace: folding of short stretches not yet seen in play ([route trace](reference/route-trace.md)).
 
 ## Next steps
 

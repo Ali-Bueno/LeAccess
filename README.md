@@ -185,7 +185,8 @@ everything else.
 | Cross | Start the beacon toward the selected entry; again cancels it. It pings along a route through ground you have explored, faster as you get closer. With no explored route it leads by the best way toward the target, and refuses only when no way leaves the explored ground |
 | Square | Life, mana, the Rage of Morditas status during that event, level and experience percent, potion charges and debuffs |
 | Triangle | Gold, unspent passive points, skills that can take a point, and the zone |
-| Circle | Repeat the selected scanner entry with its current distance and direction |
+| Circle | Repeat the selected scanner entry with its current distance and direction; while a route trace is guiding you, the route's current stretch with the steps left |
+| R2 | Guide to the selected entry by route trace: speaks the route stretch by stretch with a countdown to each turn, and no pings; again cancels. On the entry Cross already locked, it switches that guidance to the trace |
 | R1 | Next minion: its name and life percent, or the count on a group card; after a 10-second pause it starts again at the first |
 | L1 | Open or close the settings menu (L3 + L1 also works on every pad) |
 
@@ -244,7 +245,8 @@ affix, its tier and your shards; right stick up adds the preview and forging pot
 | Ctrl+M | Next minion's life |
 | Ctrl+Numpad 8 / 2 | Previous / next scanner category |
 | Ctrl+Numpad 4 / 6 | Previous / next scanner entry |
-| Ctrl+Numpad 5 | Repeat the selected scanner entry |
+| Ctrl+Numpad 5 | Repeat the selected scanner entry, or the route's current stretch while tracing |
+| Ctrl+Numpad 0 | Guide to the selected entry by route trace; again cancels |
 | Ctrl+B | Start or cancel the beacon |
 | Ctrl+F1 | Open or close the settings menu (configurable, `Mod menu.OpenKey`) |
 
@@ -297,7 +299,7 @@ launch; edit that file only with the game closed. The most useful ones:
 | Updates | `CheckAtStartup` | Say at startup when a newer LeAccess release exists (default on) |
 | Tooltips | `ReadKeywordExplanations` | Status-effect and keyword explanations (the "more information" tooltip) in skill and passive details (default on) |
 | Character sheet | `ReadSummaryOnOpen` | Level, life, mana and attributes read when the character sheet opens (default on) |
-| Exploration beacon | `TownFullyExplored`, `RepeatSpeed` | In towns the beacon routes to any NPC or the stash without walking there first (default on); their places also count as seen and no rooms are listed as unexplored |
+| Exploration beacon | `TownFullyExplored`, `RepeatSpeed`, `TraceBeaconGuidance`, `TraceSpeechLead`, `TraceCountdownBeeps`, `TraceCountdownDistance`, `TraceCountdownVolume` | In towns the beacon routes to any NPC or the stash without walking there first (default on); their places also count as seen and no rooms are listed as unexplored. `TraceBeaconGuidance` (default off) also speaks the route one stretch at a time, with the countdown, while Cross guides you (R2 guidance always does); `TraceSpeechLead` is how many steps before a corner it does (default 0, at the corner). While tracing, up to three rising beeps (`TraceCountdownBeeps`, 0 to 3, default 3; 0 is off) count down the last steps (`TraceCountdownDistance`, 1 to 30, default 9) to each turn at their own `TraceCountdownVolume` (0 to 200, default 100), independent of the beacon's `Volume` |
 
 ## Language
 

@@ -18,6 +18,8 @@ internal static class Program
             VisitedRoomTests.Run();
             RouteTests.Run();
             WayTests.Run();
+            RouteTraceTests.Run();
+            TurnCountdownTests.Run();
             Console.WriteLine($"Exploration tests passed: {_checks} checks.");
             return 0;
         }

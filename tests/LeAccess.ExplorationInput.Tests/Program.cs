@@ -78,14 +78,40 @@ ledger.ReleaseWhenUp(id => id == "a" ? throw new Exception("stale") : false, Ena
 Check(ledger.Count == 0 && enabled["a"] && enabled["b"], "A button state read that throws is treated as released");
 
 // The mod button's face buttons: Square vitals, Triangle gold and points, Circle repeats the entry, Cross locks.
-Check(FaceButtonCommand.For(true, false, false, false) == ExplorationCommand.Vitals, "Square reads the vitals");
-Check(FaceButtonCommand.For(false, false, true, false) == ExplorationCommand.Gold, "Triangle reads gold and points");
-Check(FaceButtonCommand.For(false, false, false, true) == ExplorationCommand.RepeatEntry, "Circle repeats the scanner entry");
-Check(FaceButtonCommand.For(false, true, false, false) == ExplorationCommand.Lock, "Cross locks the beacon");
-Check(FaceButtonCommand.For(false, false, false, false) == ExplorationCommand.None, "no face button, no command");
-Check(FaceButtonCommand.For(true, true, true, true) == ExplorationCommand.Vitals &&
-    FaceButtonCommand.For(false, true, true, true) == ExplorationCommand.Lock &&
-    FaceButtonCommand.For(false, false, true, true) == ExplorationCommand.Gold, "several buttons in one frame resolve in a fixed order");
+Check(FaceButtonCommand.For(true, false, false, false, false) == ExplorationCommand.Vitals, "Square reads the vitals");
+Check(FaceButtonCommand.For(false, false, true, false, false) == ExplorationCommand.Gold, "Triangle reads gold and points");
+Check(FaceButtonCommand.For(false, false, false, true, false) == ExplorationCommand.RepeatEntry, "Circle repeats the scanner entry");
+Check(FaceButtonCommand.For(false, true, false, false, false) == ExplorationCommand.Lock, "Cross locks the beacon");
+Check(FaceButtonCommand.For(false, false, false, false, true) == ExplorationCommand.TraceLock, "R2 guides by trace");
+Check(FaceButtonCommand.For(false, false, false, true, true) == ExplorationCommand.RepeatEntry, "Circle still repeats the scanner entry when R2 comes with it");
+Check(FaceButtonCommand.For(false, false, false, false, false) == ExplorationCommand.None, "no face button, no command");
+Check(FaceButtonCommand.For(true, true, true, true, true) == ExplorationCommand.Vitals &&
+    FaceButtonCommand.For(false, true, true, true, true) == ExplorationCommand.Lock &&
+    FaceButtonCommand.For(false, false, true, true, true) == ExplorationCommand.Gold, "several buttons in one frame resolve in a fixed order");
+// R2 acts only on a pad whose trigger element is known; elsewhere it says the trace lock is unavailable.
+Check(RightTriggerChord.For(false, 7) == ExplorationCommand.None && RightTriggerChord.For(false, -1) == ExplorationCommand.None,
+    "no R2 press, no chord");
+Check(RightTriggerChord.For(true, 7) == ExplorationCommand.TraceLock && RightTriggerChord.For(true, 0) == ExplorationCommand.TraceLock,
+    "R2 on a pad with a known trigger element locks the trace");
+Check(RightTriggerChord.For(true, -1) == ExplorationCommand.TraceLockUnavailable, "R2 on a pad without one only says it is unavailable");
+Check(FaceButtonCommand.For(false, false, false, false, false, true) == ExplorationCommand.TraceLockUnavailable &&
+    FaceButtonCommand.For(false, false, false, false, true, true) == ExplorationCommand.TraceLock &&
+    FaceButtonCommand.For(false, true, false, false, false, true) == ExplorationCommand.Lock,
+    "an unavailable R2 never locks, and a known pad's R2 or another button wins over it");
+
+// R2: the trace lock.
+const GuidanceMode B = GuidanceMode.Beacon, T = GuidanceMode.Trace;
+Check(TraceGuide.Decide(null, null, B) == TraceAction.Empty, "R2 with nothing selected and no lock is empty");
+Check(TraceGuide.Decide(null, "a", T) == TraceAction.Empty && TraceGuide.Decide(null, "a", B) == TraceAction.Empty, "R2 with nothing selected is empty even when locked");
+Check(TraceGuide.Decide("a", null, B) == TraceAction.Start, "R2 on an entry with no lock starts");
+Check(TraceGuide.Decide("a", "b", B) == TraceAction.Retarget && TraceGuide.Decide("a", "b", T) == TraceAction.Retarget, "R2 on another entry retargets in either mode");
+Check(TraceGuide.Decide("a", "a", B) == TraceAction.SwitchToTrace, "R2 on the beacon-mode lock switches to trace");
+Check(TraceGuide.Decide("a", "a", T) == TraceAction.Cancel, "R2 on the trace-mode lock cancels");
+// Circle: the stretch while trace speech is active, else the entry.
+Check(TraceGuide.Repeat(false, T, true) == RepeatChoice.Entry, "Circle without a lock repeats the entry");
+Check(TraceGuide.Repeat(true, T, false) == RepeatChoice.Stretch, "Circle in trace mode repeats the stretch");
+Check(TraceGuide.Repeat(true, B, true) == RepeatChoice.Stretch, "Circle in beacon mode with TraceBeaconGuidance repeats the stretch");
+Check(TraceGuide.Repeat(true, B, false) == RepeatChoice.Entry, "Circle in beacon mode without tracing repeats the entry");
 Check(ScannerGate.Controller(false, ExplorationCommand.EntryNext) == ExplorationCommand.None &&
     ScannerGate.Controller(true, ExplorationCommand.EntryNext) == ExplorationCommand.EntryNext, "the stick belongs to the scanner only while the modifier is held");
 

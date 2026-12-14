@@ -174,5 +174,32 @@
     "asset_sha256": "90EACB74320376F45101E32B5A92C82218150DB563F30FCD6F9D6E48DE0FC237",
     "start_seconds": 0,
     "duration_seconds": "whole"
+  },
+  {
+    "asset": "turn-far.wav",
+    "source": "original contribution for this project",
+    "source_sha256": null,
+    "asset_sha256": "1CF59C19F1A8A9777C6142A22C09AB768B5A2D9ABF0002AB4082CE73C2B5F98D",
+    "start_seconds": 0,
+    "duration_seconds": "whole",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "turn-near.wav",
+    "source": "original contribution for this project",
+    "source_sha256": null,
+    "asset_sha256": "AB531D133DB4B173B52B0E34BA5C43BD18F885696E629BC8020DCA5D9AD77904",
+    "start_seconds": 0,
+    "duration_seconds": "whole",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "turn-here.wav",
+    "source": "original contribution for this project",
+    "source_sha256": null,
+    "asset_sha256": "5DBF7653B58EA78693137E0DBF70B6EDDA137976E0F3BAF4FCE1315610DFF098",
+    "start_seconds": 0,
+    "duration_seconds": "whole",
+    "license": "CC0-1.0"
   }
 ]

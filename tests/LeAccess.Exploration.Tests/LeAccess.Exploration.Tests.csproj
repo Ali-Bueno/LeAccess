@@ -25,6 +25,8 @@
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationCatalog.cs" Link="ExplorationCatalog.cs" />
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationCatalogWays.cs" Link="ExplorationCatalogWays.cs" />
     <Compile Include="../../LeAccess/Accessibility/Exploration/RouteLegs.cs" Link="RouteLegs.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Exploration/RouteTrace.cs" Link="RouteTrace.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Exploration/TurnCountdown.cs" Link="TurnCountdown.cs" />
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationSeenMemory.cs" Link="ExplorationSeenMemory.cs" />
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationArrival.cs" Link="ExplorationArrival.cs" />
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationStore.cs" Link="ExplorationStore.cs" />

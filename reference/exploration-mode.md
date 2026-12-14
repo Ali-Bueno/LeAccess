@@ -8,6 +8,9 @@ minimap icon and its edge arrow, see
 The user's rule: do not compute help the game does not give sighted players;
 build an exploration mode like the D2R mod's instead.
 
+Built on this: the [route trace](route-trace.md) follows the beacon's route and starts from scanner entries, so changes
+to the scanner's entries, the seen rule or the beacon's routing affect it too.
+
 ## What the D2R mod (the author's unreleased Diablo 2 mod) does (`D:\code\c++\diablo 2 access project\d2r-access`)
 
 There is no separate mode toggle: "exploration" is the default fairness policy of
@@ -501,7 +504,7 @@ ExplorationInput 49 checks, Localization 5720.
 
 ## 2026-10-11, tester report: mod-button layout and breakables
 
-- Layout while the mod button is held (Create; L3 on other pads): Square = life, mana, level and experience percent, potion charges, debuffs (one readout); Triangle = gold, unspent passive points, skills that can take a point, zone; Circle = repeat the selected scanner entry (`ExplorationCommand.RepeatEntry`, `ExplorationCatalog.RepeatSelected`: the same sentence as an entry step with fresh distance and direction, or `exploration.scanner.empty` when nothing is selected); Cross = beacon lock. Keyboard: R = Square's readout, Ctrl+G = Triangle's, Ctrl+L = level and progress (unchanged `ProgressionState.StatusText`), Ctrl+Numpad 5 = repeat entry. The button-to-command map is `FaceButtonCommand.For`. Readouts: [vitals-api.md](vitals-api.md#2026-10-11-tester-report-life-and-mana-announcements-and-the-new-readouts).
+- Layout while the mod button is held (Create; L3 on other pads): Square = life, mana, level and experience percent, potion charges, debuffs (one readout); Triangle = gold, unspent passive points, skills that can take a point, zone; Circle = repeat the selected scanner entry (`ExplorationCommand.RepeatEntry`, `ExplorationCatalog.RepeatSelected`: the same sentence as an entry step with fresh distance and direction, or `exploration.scanner.empty` when nothing is selected), or the route's current stretch while trace speech is active (`TraceGuide.Repeat`); R2 = guide to the selected entry by route trace, again cancels (`ExplorationCommand.TraceLock`, `TraceGuide.Decide`, see [route-trace.md](route-trace.md)); Cross = beacon lock. Keyboard: R = Square's readout, Ctrl+G = Triangle's, Ctrl+L = level and progress (unchanged `ProgressionState.StatusText`), Ctrl+Numpad 5 = repeat entry, Ctrl+Numpad 0 = trace lock (R2). The button-to-command map is `FaceButtonCommand.For`. Readouts: [vitals-api.md](vitals-api.md#2026-10-11-tester-report-life-and-mana-announcements-and-the-new-readouts).
 - Breakables: scanner category "breakables" (`ExplorationCategory.Breakable = 15`, after objects and before items; listed on screen or when seen, like items; `exploration.category.breakable`). Source: the actors the game files under `Alignment.ID.Barrel` in `ActorManager.visuals` (online) or `.actors` (offline), the registry the hostile walk already uses, so there is no scene search and no new patch (`BreakableProbe`). A dead or invalid actor drops out; name = the game's display name (`NearestEnemyProbe.ReadName`/`ReadOfflineName`) else `exploration.breakable`. Other game members found and not used: `Barrel` (registers in `ItemCleanup.barrels`, arena-oriented), `JN3D_breakable.broken`, `TriggerBreakableOnDeath`.
 - Log lines: `[Exploration] breakables: N (standing M)` when the count changes; `breakables=N` in the 10 s `[Exploration] scene=...` status.
 - Unverified live: that crates and pots are also in the Barrel alignment group (if not, only barrels are listed and a second source such as `JN3D_breakable` is needed), their display names, and that broken props leave the group at once.
