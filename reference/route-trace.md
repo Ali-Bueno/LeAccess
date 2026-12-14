@@ -219,8 +219,8 @@ turn.
 - Floor changes keep the existing "going up" and "going down" wording. Ratified 2026-12-13.
 - The countdown ships in the same PR as the speech, because the feature doesn't work as intended without it.
   Ratified 2026-12-13.
-- The cue uses a rising pitch, not panning, so it works with one ear. Ratified 2026-12-13. Defaults are unratified
-  until heard.
+- The cue uses a rising pitch, not panning, so it works with one ear. Ratified 2026-12-13. Defaults heard in play the
+  same day (see the countdown entry below).
 - Corners match within 1.5 cells (`RouteTrace.CornerTolerance`, 3 units). Straightening snaps corners to cell
   centres, so grid noise moves a corner by one cell, diagonals included (2.8 units). Ratified by play 2026-12-13
   (two live sessions, played without objection).
@@ -229,28 +229,32 @@ turn.
   2026-12-13 (two live sessions, played without objection).
 - At lead 0 a corner is reached a cell short of it (`ReachRadius`), measured along its stretch rather than in a
   straight line. `Corners` already folds a corner within a cell of the player into the next stretch. A straight-line
-  radius missed corners the player rounded wide, and the U test only spoke them on the following re-plan. Unratified.
+  radius missed corners the player rounded wide, and the U test only spoke them on the following re-plan. Ratified by play 2026-12-13 (two live sessions, played
+  without objection).
 - A stretch is identified by the corner ending its first segment, not by its index or by a merged stretch's end, and
   a new corner in the direction last spoken is silent. Merging by direction can split or join stretches between
   re-plans when a segment sits on a sector boundary; position identity plus the same-direction rule keeps that
-  quiet. A true turn always changes direction. Unratified.
+  quiet. A true turn always changes direction. Ratified by play 2026-12-13 (two live sessions,
+  no repeated or missed stretch reported).
 - The countdown has its own volume and output, because the beacon's `Volume` at 0 is the setup the trace is meant for.
   The beep distances are spaced between the reach radius and `TraceCountdownDistance` steps. The default of 3 beeps
   over 9 steps is ratified by play 2026-12-13: the log shows beeps at about 8.9, 5.2 and 1.9 units and the player
-  reported it working. The separate volume and output are unratified.
+  reported it working. The separate output is ratified by the same play (beeps heard in trace mode, where pings
+  are off); the volume setting's default is untuned.
 - R2 starts trace-mode guidance, ratified 2026-12-13 and in use in play that day: it is the trace lock, working like
   Cross (the same entry cancels), with Circle repeating the current stretch while tracing. `RouteTrace` became `TraceBeaconGuidance`; unreleased, so no
   migration.
 - The repeat query never says "no route" when a route exists; under one step left it reads as one step.
   Ratified 2026-12-13.
-- The repeat press answers with the trace only while the selected entry is the guidance target. Otherwise browsing
-  the scanner during guidance would lose its repeat. Unratified.
+- Superseded 2026-12-13: the first version had Circle answer with the trace only while the selected scanner entry was
+  the guidance target. Browsing the scanner then silently changed what Circle answered. Circle now repeats the
+  current stretch whenever trace speech is active, as in the R2 entry above.
 - Short stretches fold only when the line past them is clear, ratified 2026-12-13. A current stretch under four steps is
   skipped in favour of the next when the straight NavMesh line from the player to the corner after it is clear, and
   spoken when blocked, since some short jogs are what get you past a wall's end.
 - Short jogs whose line is blocked are kept and spoken. Ratified by play 2026-12-13: two `kept-short reason=blocked`
-  lines in live play, no objection. Folding itself (the clear-line case) is still unratified: no `folded` line has
-  appeared in play yet.
+  lines in live play, no objection. Folding itself (the clear-line case) is covered by tests but not yet seen in
+  play: no `folded` line has appeared in a live log.
 - Holding the mod button suppresses the game's R2 (ability 5), the trigger's Rewired element included. Ratified by
   play 2026-12-13: the player confirmed mod button + R2 does not cast ability 5.
 - A countdown dropped before its last beep (the player passed the corner early, the route changed or ended) logs
