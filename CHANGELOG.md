@@ -3,6 +3,24 @@
 What changed in LeAccess, day by day, newest first. Each heading gives the day and the version that first shipped
 those changes. It is written from the commit history; internal notes, status updates and merges are left out.
 
+## 14 December 2026 — version 0.2.12
+
+Added:
+
+- Route trace: hold the mod button and press R2 (keyboard Ctrl+Numpad 0) to be guided to the selected scanner entry
+  one stretch at a time, such as "left 12 steps", spoken as you reach each turn, with up to three beeps counting down
+  the last steps before each turn and no beacon pings. Press it again on the same entry to cancel; on an entry already
+  locked with Cross it switches that guidance to the trace. While a trace runs, Circle repeats the current stretch with
+  the steps left. The trace follows the beacon's own route, so it is useful when stereo panning is hard to hear. New
+  options on the beacon page set the beeps, their distance and volume, and whether Cross guidance also speaks the
+  stretches (off by default). Contributed by ATGillespie25.
+
+Fixed:
+
+- In towns, with "Towns fully explored" on (the default), the scanner now lists every NPC and place from the start, such
+  as the merchant, instead of hiding them until you came within 20 metres, and no longer lists town rooms as
+  unexplored. Contributed by ATGillespie25.
+
 ## 26 October 2026 — version 0.2.11
 
 Fixed:
