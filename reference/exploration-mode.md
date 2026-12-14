@@ -8,6 +8,9 @@ minimap icon and its edge arrow, see
 The user's rule: do not compute help the game does not give sighted players;
 build an exploration mode like the D2R mod's instead.
 
+Built on this: the [route trace](route-trace.md) follows the beacon's route and starts from scanner entries, so changes
+to the scanner's entries, the seen rule or the beacon's routing affect it too.
+
 ## What the D2R mod (the author's unreleased Diablo 2 mod) does (`D:\code\c++\diablo 2 access project\d2r-access`)
 
 There is no separate mode toggle: "exploration" is the default fairness policy of
