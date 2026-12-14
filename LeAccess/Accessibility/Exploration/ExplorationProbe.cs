@@ -84,7 +84,9 @@ internal static class ExplorationProbe
         bool CanSeeHere(Vector3 target, float interactionRange, ExplorationCategory category) =>
             CanSeeAt(target, interactionRange, ExplorationSight.ListsOnScreen(category));
 
-        int places = 0, unseen = 0;
+        // TownFullyExplored: in a town every place counts as seen and every minimap room as visited.
+        bool town = TownExplored.Applies(world.SceneName);
+        int places = 0, unseen = 0, townPlaces = 0, townRooms = 0;
         Unseen.Clear();
         var listeners = WorldObjectClickListener.allListener;
         if (listeners is not null && !listeners.WasCollected)
@@ -101,6 +103,7 @@ internal static class ExplorationProbe
                     if (listener.controllerTargetingUsePlayerY) position.Y = player.Y;
                     string memory = ExplorationSeenMemory.Key(place.Category, place.Name, position);
                     float range = listener.interactionRange;
+                    if (town && Seen.Add(memory)) townPlaces++;
                     if (!Seen.Contains(memory))
                     {
                         if (!Arrival.IsWayBack(place.Category, place.Destination, cameFrom, position, seenRange) &&
@@ -205,10 +208,11 @@ internal static class ExplorationProbe
             {
                 source = "rooms";
                 rooms = Rooms.Count;
+                if (town) townRooms = TownSeen.MarkRooms(Rooms, MinimapRoomReader.Layout, Seen);
                 unexplored = Tracker.AddRooms(Rooms, MinimapRoomReader.Layout, player, Seen, explored, RoomName,
                     UnexploredRoomName, entries, Entered, out visited);
                 // The minimap's fog also ends where no room volume reaches (reference/exploration-mode.md#ground-no-room-covers-2026-10-19).
-                areas = Tracker.AddFrontier(explored, Frontier, UnexploredAreaName, entries, Rooms);
+                areas = town ? 0 : Tracker.AddFrontier(explored, Frontier, UnexploredAreaName, entries, Rooms);
                 unexplored += areas;
                 foreach (var room in Rooms)
                     if (!room.Revealed && !Seen.Contains(RoomTracker.VisitKey(MinimapRoomReader.Layout, room.Index)))
@@ -227,6 +231,8 @@ internal static class ExplorationProbe
         catch (Exception ex) { LastFailure ??= $"{ex.GetType().Name}: {ex.Message}"; }
         finally { Rooms.Clear(); }
 
+        if (town && (townPlaces > 0 || townRooms > 0))
+            Plugin.Log.LogInfo($"[Exploration] town scene={world.SceneName} rooms visited={townRooms} places seen={townPlaces}");
         LastStatus = $"places={places} unseen={unseen} remembered={Seen.Count} quests={quests} trails={trails} enemies={enemies} " +
             $"players={players} items={items} breakables={breakables} death={death} unexplored={unexplored} source={source} rooms={rooms} " +
             $"visited_rooms={visited} unexplored_areas={areas} room_gap={roomGap} frontier_pending={explored?.FrontierPending ?? 0} origin={hasOrigin} " +

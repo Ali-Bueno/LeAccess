@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "探索済み半径",
   "menu.option.beacon_explore_radius.details": "間に何もない状態でこの距離以内の地面は探索済みとみなされます。ガイドは探索済みの地面だけを通って案内します。",
   "menu.option.beacon_town": "街を探索済みにする",
-  "menu.option.beacon_town.details": "街では、先に歩いて行かなくても、ガイドが任意のNPCや保管庫へ案内します。",
+  "menu.option.beacon_town.details": "街では、先に歩いて行かなくても、ガイドが任意のNPCや保管庫へ案内します。 また、街のすべての場所が確認済みとなり、未探索の部屋は一覧に出ません。",
   "menu.option.beacon_buffer": "ガイドのオーディオバッファ",
   "menu.option.beacon_buffer.details": "ガイドのオーディオバッファです。ピングの音が途切れる場合は大きくしてください。",
   "menu.option.landmarks_names": "近くの名前",

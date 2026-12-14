@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "已探索半径",
   "menu.option.beacon_explore_radius.details": "与你之间无遮挡且在此距离内的地面算作已探索；引导只会经过已探索的地面规划路线。",
   "menu.option.beacon_town": "城镇视为完全探索",
-  "menu.option.beacon_town.details": "在城镇中，引导可直接指向任何 NPC 或仓库，无需先走过去。",
+  "menu.option.beacon_town.details": "在城镇中，引导可直接指向任何 NPC 或仓库，无需先走过去。此外，城镇中所有地点都视为已见过，也不会列出未探索的房间。",
   "menu.option.beacon_buffer": "引导音频缓冲",
   "menu.option.beacon_buffer.details": "引导的音频缓冲。如果提示音有杂音，请调高。",
   "menu.option.landmarks_names": "附近名称",

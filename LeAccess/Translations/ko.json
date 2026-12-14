@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "탐험 반경",
   "menu.option.beacon_explore_radius.details": "사이에 아무것도 없이 이 거리 안에 있는 지역은 탐험한 것으로 칩니다. 안내는 탐험한 지역으로만 경로를 잡습니다.",
   "menu.option.beacon_town": "마을 전체 탐험 처리",
-  "menu.option.beacon_town.details": "마을에서는 먼저 걸어가지 않아도 안내가 모든 NPC나 보관함으로 경로를 잡습니다.",
+  "menu.option.beacon_town.details": "마을에서는 먼저 걸어가지 않아도 안내가 모든 NPC나 보관함으로 경로를 잡습니다. 또한 마을의 모든 장소가 확인한 곳으로 처리되고 미탐험 방은 목록에 나타나지 않습니다.",
   "menu.option.beacon_buffer": "안내 오디오 버퍼",
   "menu.option.beacon_buffer.details": "안내의 오디오 버퍼입니다. 신호음이 지직거리면 올리세요.",
   "menu.option.landmarks_names": "근처 이름",

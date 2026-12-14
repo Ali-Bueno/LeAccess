@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Promień zbadanego terenu",
   "menu.option.beacon_explore_radius.details": "Teren w tej odległości od ciebie, gdy nic nie stoi na drodze, liczy się jako zbadany; prowadzenie wyznacza trasy tylko przez zbadany teren.",
   "menu.option.beacon_town": "Miasta w pełni zbadane",
-  "menu.option.beacon_town.details": "W miastach prowadzenie wiedzie do dowolnej postaci niezależnej lub schowka bez konieczności wcześniejszego dojścia tam.",
+  "menu.option.beacon_town.details": "W miastach prowadzenie wiedzie do dowolnej postaci niezależnej lub schowka bez konieczności wcześniejszego dojścia tam. Ponadto wszystkie miejsca liczą się jako zobaczone i nie są wymieniane niezbadane pomieszczenia.",
   "menu.option.beacon_buffer": "Bufor audio prowadzenia",
   "menu.option.beacon_buffer.details": "Bufor audio prowadzenia. Zwiększ go, jeśli impulsy trzeszczą.",
   "menu.option.landmarks_names": "Pobliskie nazwy",

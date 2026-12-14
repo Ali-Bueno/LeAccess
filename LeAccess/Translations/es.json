@@ -783,7 +783,7 @@
   "menu.option.beacon_explore_radius": "Radio de explorado",
   "menu.option.beacon_explore_radius.details": "El terreno a esta distancia de ti, sin nada en medio, cuenta como explorado; el guiado solo traza rutas por terreno explorado.",
   "menu.option.beacon_town": "Ciudades totalmente exploradas",
-  "menu.option.beacon_town.details": "En las ciudades, el guiado traza ruta a cualquier PNJ o al alijo sin tener que ir antes caminando.",
+  "menu.option.beacon_town.details": "En las ciudades, el guiado traza ruta a cualquier PNJ o al alijo sin tener que ir antes caminando. Además, todos sus lugares cuentan como vistos y no se listan salas sin explorar.",
   "menu.option.beacon_buffer": "Búfer de audio del guiado",
   "menu.option.beacon_buffer.details": "Búfer de audio del guiado. Súbelo si los pulsos crujen.",
   "menu.option.landmarks_names": "Nombres cercanos",
