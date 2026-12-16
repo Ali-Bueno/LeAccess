@@ -239,6 +239,11 @@ foreach (var other in new[] { ExplorationCategory.Npc, ExplorationCategory.Treas
 foreach (var flagged in new[] { ExplorationCategory.Interactable, ExplorationCategory.Portal, ExplorationCategory.Npc })
     Equal(true, ExplorationSight.ListsOnScreen(flagged, flagged: true), $"A flagged {flagged} is listed on screen");
 Equal(false, ExplorationSight.ListsOnScreen(ExplorationCategory.Interactable, flagged: false), "A plain interactable keeps the seen-range rule");
+Equal(true, ExplorationSight.InSoundRange(7, 12), "Loot within its sound range is listed");
+Equal(true, ExplorationSight.InSoundRange(12, 12), "Loot at the edge of its sound range is listed");
+Equal(false, ExplorationSight.InSoundRange(13, 12), "Loot past its sound range needs sight");
+Equal(false, ExplorationSight.InSoundRange(0, 0), "A zero sound range lists only what is in sight");
+Equal(false, ExplorationSight.InSoundRange(float.NaN, 12), "A non-finite distance is not in range");
 
 // Non-finite entries are ignored.
 var broken = new List<ExplorationEntry> { new("x", "X", ExplorationCategory.Exit, new Vector3(float.NaN, 0, 0), 1) };

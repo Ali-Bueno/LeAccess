@@ -346,7 +346,7 @@ implement the exploration mode as it is there and you did it halfway." Sources:
 | Treasure | tesoro | chest identities of the world sounds (`WorldCueIdentityReader`), until opened |
 | Shrine | santuario | listeners under `ShrinesManager.GetAllShrineObjects()` (refreshed every 5 s) |
 | Interactable | mecanismo | everything else with a name: notes and journals (name tooltip and conversation, no actor), the forge and other non-NPC services, levers, signposts |
-| Item | objeto | ground items whose label the loot filter shows, in sight now |
+| Item | objeto | ground items the loot filter doesn't hide, gold, potions and experience and favor tomes, in sight or within their world sound's range (2026-12-16) |
 
 The catalogue's old numbers stay in the saved keys (exits 1, waypoints 2, NPCs 3, stash 4), so seen places
 survive the change; new categories are appended. Lore notes were listed as characters before.
@@ -940,3 +940,19 @@ Fork issue 17: `TownFullyExplored` only seeded the beacon's explored cells (`tow
 - The marks use the existing seen memory, so they are saved with the other fixed-layout places, and turning the setting off does not unmark a town already visited with it on.
 - Log: `[Exploration] town scene=.. rooms visited=N places seen=N`, once per tick that marked anything new (counts are the new ones).
 - Scenes: the installed SceneList's Town class has 16 named bundles: A30, B25, Bazaar, C10, D40, E60, EoT (The End of Time), F40, G40, G80, H10, H50, I80, Observatory, WeaversHub and Z32. No combat or story variant of these shares the class. Whether `IsTownZone` is exactly that class is not verified, since interop wrappers carry no method bodies.
+
+## Loot that can be heard can be found (2026-12-16)
+
+A potion could loop in the world sounds while the scanner listed no items. The world sounds read five ground
+registries (`GroundGoldVisuals`, `GroundItemVisuals`, `GroundPotionVisuals`, `GroundXPTomeVisuals`,
+`GroundFavorTomeVisuals`); the scanner read only the first two, and listed an item only while the game drew
+its label and it stood in NavMesh line of sight. So a potion was never listed, and gear behind a wall or with
+an undrawn label was audible but missing.
+
+The scanner now reads all five, and lists loot in sight or within its kind's world sound range
+(`SoundLevels.Range(kind, WorldCueSounds.LoopRange)`), walls or not, so the beacon or route trace can take the
+player to anything they hear. The loot filter's hide rule still applies to gear. Names come from the label
+while the game draws it; otherwise gear uses `ItemDataUnpacked.FullName`, and potions and tomes use the mod's
+`exploration.potion`, `exploration.experience_tome` and `exploration.favor_tome`, since those types carry no
+name or localization key of their own. Ancient bones (`GroundAncientBoneVisuals`) have no world sound and are
+still not listed.
