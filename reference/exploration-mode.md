@@ -961,3 +961,7 @@ A route around a wall can lead out of both sight and sound range, and the lock t
 halfway there (user report, items and breakables alike). Loot and breakables the beacon or trace is locked on
 now stay listed while they exist (`ExplorationBeacon.LockedKey`); picking an item up or breaking the prop still
 ends the lock.
+
+The same log showed every locked gold pile ending as "target lost": gold is collected automatically a step
+before the 1.5 m arrival radius, so it vanished first. Loot that disappears within `BeaconState.PickupReach`
+(4 m) now releases as arrived; farther away it is still lost.
