@@ -296,6 +296,11 @@ Equal(Category(ExplorationCategory.Item) + ". " + Line("Sword", 1, "right"),
     breaker.StepCategory(1, props, player, forward, right, step, text), "a broken breakable drops out and the walk goes on");
 Equal(true, BreakableSelection.Listed(standing: true, seen: true) && !BreakableSelection.Listed(false, true) &&
     !BreakableSelection.Listed(true, false), "only a standing, seen prop is listed");
+Equal(true, BreakableSelection.Listed(true, seen: false, locked: true), "a locked prop stays listed out of sight");
+Equal(false, BreakableSelection.Listed(false, seen: false, locked: true), "a broken locked prop drops out");
+Equal(-42, BreakableSelection.LockedId("breakable:-42"), "a locked prop's id is read from its key");
+Equal(null, BreakableSelection.LockedId("item:42"), "a lock on something else is no prop");
+Equal(null, BreakableSelection.LockedId(null), "no lock is no prop");
 Equal("Urn", BreakableSelection.Name("  Urn ", "<generic>"), "the game's own name wins");
 Equal("<generic>", BreakableSelection.Name("  ", "<generic>"), "without a game name the generic label is used");
 Equal("<generic>", BreakableSelection.Name(null, "<generic>"), "a missing game name uses the generic label");

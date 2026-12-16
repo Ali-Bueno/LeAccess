@@ -24,6 +24,7 @@ internal static class BreakableProbe
         var scene = SceneManager.GetActiveScene();
         if (!IsAlive(manager) || !scene.IsValid() || !scene.isLoaded) return 0;
         string generic = ModText.Get("exploration.breakable");
+        int? locked = BreakableSelection.LockedId(ExplorationBeacon.LockedKey);
         int standing = 0, listed = 0;
         if (online)
         {
@@ -42,8 +43,9 @@ internal static class BreakableProbe
                         if (!NearestEnemyProbe.IsAvailable(prop, scene) || prop.dead || prop.isInvalidTarget()) continue;
                         standing++;
                         var position = GuidanceRouteProbe.Convert(prop.transform.position);
-                        if (!BreakableSelection.Listed(true, canSee(position, 0, ExplorationCategory.Breakable))) continue;
-                        entries.Add(Entry(prop.GetInstanceID(), NearestEnemyProbe.ReadName(prop.BaseDisplayInformation), generic, position));
+                        int id = prop.GetInstanceID();
+                        if (!BreakableSelection.Listed(true, canSee(position, 0, ExplorationCategory.Breakable), id == locked)) continue;
+                        entries.Add(Entry(id, NearestEnemyProbe.ReadName(prop.BaseDisplayInformation), generic, position));
                         listed++;
                     }
                     catch (Exception ex) { LastFailure ??= $"{ex.GetType().Name}: {ex.Message}"; }
@@ -67,8 +69,9 @@ internal static class BreakableProbe
                         if (!NearestEnemyProbe.IsAvailable(prop, scene) || prop.isInvalidTarget()) continue;
                         standing++;
                         var position = GuidanceRouteProbe.Convert(prop.position());
-                        if (!BreakableSelection.Listed(true, canSee(position, 0, ExplorationCategory.Breakable))) continue;
-                        entries.Add(Entry(prop.GetInstanceID(), NearestEnemyProbe.ReadOfflineName(prop), generic, position));
+                        int id = prop.GetInstanceID();
+                        if (!BreakableSelection.Listed(true, canSee(position, 0, ExplorationCategory.Breakable), id == locked)) continue;
+                        entries.Add(Entry(id, NearestEnemyProbe.ReadOfflineName(prop), generic, position));
                         listed++;
                     }
                     catch (Exception ex) { LastFailure ??= $"{ex.GetType().Name}: {ex.Message}"; }
@@ -85,7 +88,7 @@ internal static class BreakableProbe
     }
 
     private static ExplorationEntry Entry(int id, string gameName, string generic, Vector3 position) =>
-        new($"breakable:{id}", BreakableSelection.Name(gameName, generic), ExplorationCategory.Breakable, position, MinimumArrival);
+        new(BreakableSelection.Prefix + id, BreakableSelection.Name(gameName, generic), ExplorationCategory.Breakable, position, MinimumArrival);
 
     internal static void Reset() => _logged = null;
 }

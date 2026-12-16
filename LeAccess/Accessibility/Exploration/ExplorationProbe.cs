@@ -287,11 +287,12 @@ internal static class ExplorationProbe
             var data = item.itemData;
             if (data is null || data.WasCollected) continue;
             var position = GuidanceRouteProbe.Convert(item.transform.position);
-            if (!Lists(player, position, GroundLootClassifier.Classify(data), canSee)) continue;
+            string key = $"item:{item.id}";
+            if (!Lists(key, player, position, GroundLootClassifier.Classify(data), canSee)) continue;
             // The label while the game draws it, else the item's own name.
             string name = LabelText(label) ?? TextUtils.CleanText(data.FullName);
             if (string.IsNullOrWhiteSpace(name)) continue;
-            entries.Add(new ExplorationEntry($"item:{item.id}", name, ExplorationCategory.Item, position, MinimumArrival));
+            entries.Add(new ExplorationEntry(key, name, ExplorationCategory.Item, position, MinimumArrival));
             count++;
         }
         return count;
@@ -308,8 +309,9 @@ internal static class ExplorationProbe
             var gold = all[index];
             if (!IsAlive(gold) || !gold.isActiveAndEnabled || gold.goldValue <= 0) continue;
             var position = GuidanceRouteProbe.Convert(gold.transform.position);
-            if (!Lists(player, position, NaturalCueKind.Gold, canSee)) continue;
-            entries.Add(new ExplorationEntry($"gold:{gold.id}", ModText.Format("gold.pickup", gold.goldValue),
+            string key = $"gold:{gold.id}";
+            if (!Lists(key, player, position, NaturalCueKind.Gold, canSee)) continue;
+            entries.Add(new ExplorationEntry(key, ModText.Format("gold.pickup", gold.goldValue),
                 ExplorationCategory.Item, position, MinimumArrival));
             count++;
         }
@@ -352,13 +354,16 @@ internal static class ExplorationProbe
     {
         if (!visuals.isActiveAndEnabled) return false;
         var position = GuidanceRouteProbe.Convert(visuals.transform.position);
-        if (!Lists(player, position, kind, canSee)) return false;
+        if (!Lists(key, player, position, kind, canSee)) return false;
         entries.Add(new ExplorationEntry(key, LabelText(label) ?? ModText.Get(nameKey), ExplorationCategory.Item, position, MinimumArrival));
         return true;
     }
 
-    // Within the kind's world sound range first, since the sight test casts along the NavMesh.
-    private static bool Lists(Vector3 player, Vector3 position, NaturalCueKind kind, Func<Vector3, float, ExplorationCategory, bool> canSee) =>
+    // Loot guidance is locked on stays listed while it lies there, however far the route around a wall leads.
+    // Then the kind's world sound range, before the sight test, which casts along the NavMesh.
+    private static bool Lists(string key, Vector3 player, Vector3 position, NaturalCueKind kind,
+        Func<Vector3, float, ExplorationCategory, bool> canSee) =>
+        key == ExplorationBeacon.LockedKey ||
         ExplorationSight.InSoundRange(ExploredMap.Horizontal(player, position), SoundLevels.Range(kind, WorldCueSounds.LoopRange)) ||
         canSee(position, 0, ExplorationCategory.Item);
 

@@ -956,3 +956,8 @@ while the game draws it; otherwise gear uses `ItemDataUnpacked.FullName`, and po
 `exploration.potion`, `exploration.experience_tome` and `exploration.favor_tome`, since those types carry no
 name or localization key of their own. Ancient bones (`GroundAncientBoneVisuals`) have no world sound and are
 still not listed.
+
+A route around a wall can lead out of both sight and sound range, and the lock then ended with "target lost"
+halfway there (user report, items and breakables alike). Loot and breakables the beacon or trace is locked on
+now stay listed while they exist (`ExplorationBeacon.LockedKey`); picking an item up or breaking the prop still
+ends the lock.
