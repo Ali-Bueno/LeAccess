@@ -10,4 +10,8 @@ internal static class ExplorationSight
 
     // A place flagged by its role (the Nemesis, event objects) is listed on screen whatever its category.
     internal static bool ListsOnScreen(ExplorationCategory category, bool flagged) => flagged || ListsOnScreen(category);
+
+    // Loot within its world sound's range is listed too, walls or not: what can be heard can be found.
+    internal static bool InSoundRange(float distance, float soundRange) =>
+        soundRange > 0 && float.IsFinite(distance) && distance <= soundRange;
 }

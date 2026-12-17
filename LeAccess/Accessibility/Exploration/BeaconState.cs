@@ -7,11 +7,12 @@ using LeAccess.Accessibility.Navigation.Guidance;
 namespace LeAccess.Accessibility.Exploration;
 
 internal readonly record struct ExplorationTarget(string Key, string Name, Vector3 Position, float ArrivalRadius,
-    bool Area = false)
+    bool Area = false, bool Loot = false)
 {
-    // Minimap rooms and frontier edges are areas: entered, not walked up to.
+    // Minimap rooms and frontier edges are areas: entered, not walked up to. Loot is gone once picked up.
     internal static ExplorationTarget From(ExplorationEntry entry) => new(entry.Key, entry.Name, entry.Position,
-        entry.ArrivalRadius, entry.Category is ExplorationCategory.Room or ExplorationCategory.UnexploredRoom);
+        entry.ArrivalRadius, entry.Category is ExplorationCategory.Room or ExplorationCategory.UnexploredRoom,
+        entry.Category == ExplorationCategory.Item);
 }
 
 internal enum BeaconLock { Locked, Retargeted, Cancelled, Refused, Invalid }
@@ -50,6 +51,8 @@ internal sealed class BeaconState
     internal const double LockDelaySeconds = 0.6;
     internal const double RouteLossSeconds = 3;
     internal const float MinimumArrival = 1.5f;
+    // Gold, potions and tomes are collected a step before the arrival radius: loot gone this close was reached.
+    internal const float PickupReach = 4f;
     // A way is kept until another promises at least two explored cells less, so near-equal ways do not trade places.
     internal const float WaySwitchMargin = 2 * ExploredMap.DefaultCellSize;
     // A short list to choose from; past it the openings lead well away from the target.
@@ -158,7 +161,9 @@ internal sealed class BeaconState
         BeaconRouter router, BeaconWays ways = null)
     {
         if (!_locked || !GuidanceGeometry.Finite(player)) return default;
-        if (current is not { } latest || latest.Key != _target.Key) return End(BeaconRelease.TargetLost);
+        if (current is not { } latest || latest.Key != _target.Key)
+            return End(_target.Loot && ExploredMap.Horizontal(player, _target.Position) <= PickupReach
+                ? BeaconRelease.Arrived : BeaconRelease.TargetLost);
         if (GuidanceGeometry.Finite(latest.Position)) _target = latest;
         else _target = latest with { Position = _target.Position };
         float distance = ExploredMap.Horizontal(player, _target.Position);

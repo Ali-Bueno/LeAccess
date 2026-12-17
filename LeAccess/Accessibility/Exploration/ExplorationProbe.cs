@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using EHG.Multiplayer;
+using LeAccess.Accessibility.Audio;
 using ItemFiltering;
 using LeAccess.Accessibility.Combat;
 using LeAccess.Accessibility.MapSections;
@@ -186,7 +187,7 @@ internal static class ExplorationProbe
         finally { Others.Clear(); }
 
         int items = 0;
-        try { items = AddItems(CanSeeHere, entries) + AddGold(CanSeeHere, entries); }
+        try { items = AddItems(player, CanSeeHere, entries) + AddGold(player, CanSeeHere, entries) + AddPickups(player, CanSeeHere, entries); }
         catch (Exception ex) { LastFailure ??= $"{ex.GetType().Name}: {ex.Message}"; }
 
         int breakables = 0;
@@ -271,8 +272,8 @@ internal static class ExplorationProbe
         _ => false
     };
 
-    // Loot the game labels and the loot filter shows, in sight now; never remembered.
-    private static int AddItems(Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries)
+    // Loot the loot filter shows, in sight or within its world sound's range; never remembered.
+    private static int AddItems(Vector3 player, Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries)
     {
         var all = GroundItemVisuals.all;
         if (all is null || all.WasCollected) return 0;
@@ -283,20 +284,22 @@ internal static class ExplorationProbe
             if (!IsAlive(item) || !item.isActiveAndEnabled) continue;
             var label = item.label;
             if (!IsAlive(label) || label.lastFilterResult == Rule.RuleOutcome.HIDE) continue;
-            var text = label.itemText;
-            if (!IsAlive(text) || !text.isActiveAndEnabled || text.alpha <= 0) continue;
-            string name = TextUtils.CleanText(text.text);
-            if (string.IsNullOrWhiteSpace(name)) continue;
+            var data = item.itemData;
+            if (data is null || data.WasCollected) continue;
             var position = GuidanceRouteProbe.Convert(item.transform.position);
-            if (!canSee(position, 0, ExplorationCategory.Item)) continue;
-            entries.Add(new ExplorationEntry($"item:{item.id}", name, ExplorationCategory.Item, position, MinimumArrival));
+            string key = $"item:{item.id}";
+            if (!Lists(key, player, position, GroundLootClassifier.Classify(data), canSee)) continue;
+            // The label while the game draws it, else the item's own name.
+            string name = LabelText(label) ?? TextUtils.CleanText(data.FullName);
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            entries.Add(new ExplorationEntry(key, name, ExplorationCategory.Item, position, MinimumArrival));
             count++;
         }
         return count;
     }
 
     // Gold piles have their own registry and an optional label; the amount is the name.
-    private static int AddGold(Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries)
+    private static int AddGold(Vector3 player, Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries)
     {
         var all = GroundGoldVisuals.all;
         if (all is null || all.WasCollected) return 0;
@@ -306,12 +309,72 @@ internal static class ExplorationProbe
             var gold = all[index];
             if (!IsAlive(gold) || !gold.isActiveAndEnabled || gold.goldValue <= 0) continue;
             var position = GuidanceRouteProbe.Convert(gold.transform.position);
-            if (!canSee(position, 0, ExplorationCategory.Item)) continue;
-            entries.Add(new ExplorationEntry($"gold:{gold.id}", ModText.Format("gold.pickup", gold.goldValue),
+            string key = $"gold:{gold.id}";
+            if (!Lists(key, player, position, NaturalCueKind.Gold, canSee)) continue;
+            entries.Add(new ExplorationEntry(key, ModText.Format("gold.pickup", gold.goldValue),
                 ExplorationCategory.Item, position, MinimumArrival));
             count++;
         }
         return count;
+    }
+
+    // Potions and tomes have their own registries, like gold, and no loot filter.
+    private static int AddPickups(Vector3 player, Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries)
+    {
+        int count = 0;
+        var potions = GroundPotionVisuals.all;
+        if (potions is not null && !potions.WasCollected)
+            for (int index = 0; index < potions.Count; index++)
+            {
+                var potion = potions[index];
+                if (IsAlive(potion) && AddPickup(player, canSee, entries, potion, $"potion:{potion.id}", potion.label,
+                    "exploration.potion", NaturalCueKind.Potion)) count++;
+            }
+        var experience = GroundXPTomeVisuals.all;
+        if (experience is not null && !experience.WasCollected)
+            for (int index = 0; index < experience.Count; index++)
+            {
+                var tome = experience[index];
+                if (IsAlive(tome) && AddPickup(player, canSee, entries, tome, $"xp_tome:{tome.id}", tome.label,
+                    "exploration.experience_tome", NaturalCueKind.Tome)) count++;
+            }
+        var favor = GroundFavorTomeVisuals.all;
+        if (favor is not null && !favor.WasCollected)
+            for (int index = 0; index < favor.Count; index++)
+            {
+                var tome = favor[index];
+                if (IsAlive(tome) && AddPickup(player, canSee, entries, tome, $"favor_tome:{tome.id}", tome.label,
+                    "exploration.favor_tome", NaturalCueKind.Tome)) count++;
+            }
+        return count;
+    }
+
+    private static bool AddPickup(Vector3 player, Func<Vector3, float, ExplorationCategory, bool> canSee, List<ExplorationEntry> entries,
+        UnityEngine.MonoBehaviour visuals, string key, PickupableGroundLabel label, string nameKey, NaturalCueKind kind)
+    {
+        if (!visuals.isActiveAndEnabled) return false;
+        var position = GuidanceRouteProbe.Convert(visuals.transform.position);
+        if (!Lists(key, player, position, kind, canSee)) return false;
+        entries.Add(new ExplorationEntry(key, LabelText(label) ?? ModText.Get(nameKey), ExplorationCategory.Item, position, MinimumArrival));
+        return true;
+    }
+
+    // Loot guidance is locked on stays listed while it lies there, however far the route around a wall leads.
+    // Then the kind's world sound range, before the sight test, which casts along the NavMesh.
+    private static bool Lists(string key, Vector3 player, Vector3 position, NaturalCueKind kind,
+        Func<Vector3, float, ExplorationCategory, bool> canSee) =>
+        key == ExplorationBeacon.LockedKey ||
+        ExplorationSight.InSoundRange(ExploredMap.Horizontal(player, position), SoundLevels.Range(kind, WorldCueSounds.LoopRange)) ||
+        canSee(position, 0, ExplorationCategory.Item);
+
+    // A ground label's text while the game draws it; null when hidden or empty.
+    private static string LabelText(PickupableGroundLabel label)
+    {
+        if (!IsAlive(label)) return null;
+        var text = label.itemText;
+        if (!IsAlive(text) || !text.isActiveAndEnabled || text.alpha <= 0) return null;
+        string name = TextUtils.CleanText(text.text);
+        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
     private static UnityEngine.Vector3 ToUnity(Vector3 point) => new(point.X, point.Y, point.Z);

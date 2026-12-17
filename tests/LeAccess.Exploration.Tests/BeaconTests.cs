@@ -167,6 +167,15 @@ internal static class BeaconTests
         state.Lock(a, Vector3.Zero, 2, Router);
         Check(Tick(state, Vector3.Zero, b, 2.1).Release == BeaconRelease.TargetLost, "another entry is not the locked target");
         Check(Tick(state, Vector3.Zero, a, 2.2).Release == BeaconRelease.None, "nothing locked: nothing happens");
+
+        var near = new Vector3(0, 0, 17);
+        var coins = Target("gold", 0, 20) with { Loot = true };
+        state.Lock(coins, near, 3, Router);
+        Check(state.Tick(near, null, Forward, Right, 3.1, Router).Release == BeaconRelease.Arrived, "loot gone within pickup reach was reached");
+        state.Lock(coins, Vector3.Zero, 4, Router);
+        Check(state.Tick(Vector3.Zero, null, Forward, Right, 4.1, Router).Release == BeaconRelease.TargetLost, "loot gone from afar is lost");
+        state.Lock(a, near, 5, Router);
+        Check(state.Tick(near, null, Forward, Right, 5.1, Router).Release == BeaconRelease.TargetLost, "a place gone nearby is still lost");
     }
 
     private static void Refresh()
