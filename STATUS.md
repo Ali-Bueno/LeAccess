@@ -5,7 +5,7 @@ dated session diary and handoffs behind it are archived in [reference/history/](
 
 ## Version and build
 
-- Mod: version 0.2.11 (`<Version>` in `LeAccess/LeAccess.csproj`), released as GitHub release `v0.2.11` on 2026-10-26.
+- Mod: [0.2.13](https://github.com/Ali-Bueno/LeAccess/releases/tag/v0.2.13) (2026-12-16).
 - Game: Last Epoch 1.5.1 for Windows, Steam build 25816319, the latest build recorded in the docs; Unity 6000.4.8f1,
   IL2CPP metadata 39. Offsets and RVAs in reference docs belong to the build each one names.
 - Loader: BepInEx 6.0.0-be.788 with Il2CppInterop 1.5.3. After a game update BepInEx regenerates the interop on the

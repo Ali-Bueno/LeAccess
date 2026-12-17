@@ -3,6 +3,15 @@
 What changed in LeAccess, day by day, newest first. Each heading gives the day and the version that first shipped
 those changes. It is written from the commit history; internal notes, status updates and merges are left out.
 
+## 16 December 2026 — version 0.2.13
+
+- The scanner now lists potions, experience tomes and favor tomes. It also lists loot within sound range even
+  behind walls. Gear hidden by the loot filter stays hidden.
+- The beacon and route trace keep tracking loot and breakable objects when a detour takes them out of sight.
+  If loot disappears within four metres, guidance reports arrival, including when you automatically pick up gold.
+
+Thanks to ATGillespie25 for these changes.
+
 ## 14 December 2026 — version 0.2.12
 
 Added:
