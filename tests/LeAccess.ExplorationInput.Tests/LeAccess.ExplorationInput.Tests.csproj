@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationInputLogic.cs" Link="ExplorationInputLogic.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Exploration/CommandBindings.cs" Link="CommandBindings.cs" />
   </ItemGroup>
 </Project>
