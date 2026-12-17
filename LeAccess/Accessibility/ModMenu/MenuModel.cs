@@ -6,8 +6,11 @@ namespace LeAccess.Accessibility.ModMenu;
 
 internal enum MenuCommand { None, Previous, Next, First, Last, Decrease, Increase, Activate, Back, Details, Preview, Reset, Close }
 
-/// <summary>What the menu says after a command, and whether it closes or waits for a key.</summary>
-internal readonly record struct MenuReply(string Speech, bool Close = false, bool CaptureKey = false);
+/// <summary>What the menu waits for after an entry asked to capture an input.</summary>
+internal enum MenuCapture { None, PadButton, KeyChord }
+
+/// <summary>What the menu says after a command, whether it closes, and which input it waits for.</summary>
+internal readonly record struct MenuReply(string Speech, bool Close = false, MenuCapture Capture = MenuCapture.None);
 
 /// <summary>One entry of a mod menu page.</summary>
 internal abstract class MenuItem
@@ -24,6 +27,10 @@ internal abstract class MenuItem
     internal virtual bool Reset() => false;
     /// <summary>Plays the entry's sound; false when it has none.</summary>
     internal virtual bool Preview() => false;
+    /// <summary>Square or P: plays the entry's sound, or whatever else the entry makes of it.</summary>
+    internal virtual MenuReply Alternate() { Preview(); return default; }
+    /// <summary>Triangle or Delete: restores the default.</summary>
+    internal virtual MenuReply Restore() => Reset() ? new MenuReply(Value) : default;
 }
 
 internal sealed class MenuPage
@@ -131,9 +138,8 @@ internal sealed class MenuNavigator
                 (Page, Index) = _parents.Pop();
                 return new MenuReply(Focus());
             case MenuCommand.Details: return new MenuReply(item?.Details);
-            case MenuCommand.Preview: item?.Preview(); return default;
-            case MenuCommand.Reset:
-                return item is not null && item.Reset() ? new MenuReply(item.Value) : default;
+            case MenuCommand.Preview: return item?.Alternate() ?? default;
+            case MenuCommand.Reset: return item?.Restore() ?? default;
             case MenuCommand.Close: return new MenuReply(null, Close: true);
             default: return default;
         }

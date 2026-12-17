@@ -1,3 +1,4 @@
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.Exploration;
 
 int checks = 0;
@@ -72,79 +73,231 @@ Check(ledger.Count == 0 && enabled["a"] && enabled["b"], "A button state read th
 
 // The command table.
 var table = CommandTable.Default;
-var rows = new (ExplorationCommand cmd, PadInput pad, string key, KeyMods mods, ExplorationCommand unguarded)[]
+var rows = new (ModCommand cmd, PadInput pad, string key, KeyMods mods)[]
 {
-    (ExplorationCommand.Vitals, PadInput.FaceWest, null, KeyMods.None, ExplorationCommand.None),
-    (ExplorationCommand.Lock, PadInput.FaceSouth, "B", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.Gold, PadInput.FaceNorth, "G", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.RepeatEntry, PadInput.FaceEast, "Keypad5", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.TraceLock, PadInput.RightTrigger, "Keypad0", KeyMods.Ctrl, ExplorationCommand.TraceLockUnavailable),
-    (ExplorationCommand.Minions, PadInput.RightShoulder, "M", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.Status, PadInput.None, "L", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.CategoryPrevious, PadInput.RightStickUp, "Keypad8", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.CategoryNext, PadInput.RightStickDown, "Keypad2", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.EntryPrevious, PadInput.RightStickLeft, "Keypad4", KeyMods.Ctrl, ExplorationCommand.None),
-    (ExplorationCommand.EntryNext, PadInput.RightStickRight, "Keypad6", KeyMods.Ctrl, ExplorationCommand.None),
+    (ModCommand.ModMenu, PadInput.LeftShoulder, "F1", KeyMods.Ctrl),
+    (ModCommand.Vitals, PadInput.FaceWest, "R", KeyMods.None),
+    (ModCommand.Lock, PadInput.FaceSouth, "B", KeyMods.Ctrl),
+    (ModCommand.Gold, PadInput.FaceNorth, "G", KeyMods.Ctrl),
+    (ModCommand.RepeatEntry, PadInput.FaceEast, "Keypad5", KeyMods.Ctrl),
+    (ModCommand.TraceLock, PadInput.RightTrigger, "Keypad0", KeyMods.Ctrl),
+    (ModCommand.Minions, PadInput.RightShoulder, "M", KeyMods.Ctrl),
+    (ModCommand.Status, PadInput.None, "L", KeyMods.Ctrl),
+    (ModCommand.CategoryPrevious, PadInput.RightStickUp, "Keypad8", KeyMods.Ctrl),
+    (ModCommand.CategoryNext, PadInput.RightStickDown, "Keypad2", KeyMods.Ctrl),
+    (ModCommand.EntryPrevious, PadInput.RightStickLeft, "Keypad4", KeyMods.Ctrl),
+    (ModCommand.EntryNext, PadInput.RightStickRight, "Keypad6", KeyMods.Ctrl),
 };
 Check(table.Bindings.Count == rows.Length, "Default has exactly the expected rows");
 for (int i = 0; i < rows.Length; i++)
 {
     var b = table.Bindings[i]; var r = rows[i];
-    Check(b.Command == r.cmd && b.Pad == new PadChord(r.pad) && b.Key == new KeyChord(r.key, r.mods) && b.Unguarded == r.unguarded,
-        $"Default row {i} ({r.cmd}) matches");
+    Check(b.Command == r.cmd && b.Pad == new PadChord(r.pad) && b.Key == new KeyChord(r.key, r.mods), $"Default row {i} ({r.cmd}) matches");
 }
+Check(table.Bindings[0].Command == ModCommand.ModMenu, "the menu chord comes first");
+Check(table.For(ModCommand.Vitals).Key == new KeyChord("R", KeyMods.None), "Vitals is a bare R on the keyboard");
+Check(table.For(ModCommand.None).Pad.Input == PadInput.None && table.For(ModCommand.None).Key.Key == null, "an unknown command is unbound");
 Check(table.Bindings.Select(b => b.Command).Distinct().Count() == table.Bindings.Count, "no command is bound twice");
 Check(table.Bindings.Where(b => b.Pad.Input != PadInput.None).Select(b => b.Pad).Distinct().Count()
     == table.Bindings.Count(b => b.Pad.Input != PadInput.None), "no duplicate pad chord");
 Check(table.Bindings.Where(b => b.Key.Key != null).Select(b => b.Key).Distinct().Count()
     == table.Bindings.Count(b => b.Key.Key != null), "no duplicate key chord");
+Check(ModCommands.Bindable.Length == 12 && ModCommands.Bindable.OrderBy(c => c).SequenceEqual(table.Bindings.Select(b => b.Command).OrderBy(c => c)),
+    "every command is bindable once");
+Check(ModCommands.Bindable[0] == ModCommand.ModMenu && ModCommands.Id(ModCommand.CategoryPrevious) == "category_previous" && ModCommands.Id(ModCommand.ModMenu) == "mod_menu",
+    "ids are snake_case");
 
 PadFrame Frame(params PadInput[] pressed) { var f = new PadFrame(); foreach (var p in pressed) f.Press(p); return f; }
-ExplorationCommand Pad(PadFrame f, bool layer = true) => table.ResolvePad(f, layer);
+ModCommand Pad(PadFrame f, bool layer = true) => table.ResolvePad(f, layer).Command;
 foreach (var r in rows.Where(r => r.pad != PadInput.None))
     Check(Pad(Frame(r.pad)) == r.cmd, $"{r.pad} gives {r.cmd}");
-Check(Pad(Frame()) == ExplorationCommand.None, "no input, no command");
-Check(Pad(Frame(PadInput.Back, PadInput.LeftTrigger)) == ExplorationCommand.None, "unbound inputs give nothing");
+Check(Pad(Frame()) == ModCommand.None, "no input, no command");
+Check(Pad(Frame(PadInput.Back, PadInput.LeftTrigger)) == ModCommand.None, "unbound inputs give nothing");
 
-// Precedence: Vitals > Lock > Gold > Repeat > TraceLock > TraceLockUnavailable > Minions > flick.
-var chain = new[] { PadInput.FaceWest, PadInput.FaceSouth, PadInput.FaceNorth, PadInput.FaceEast, PadInput.RightTrigger };
-var chainCommands = new[] { ExplorationCommand.Vitals, ExplorationCommand.Lock, ExplorationCommand.Gold, ExplorationCommand.RepeatEntry, ExplorationCommand.TraceLock };
+// Precedence follows the table: the menu chord first, then Vitals > Lock > Gold > Repeat > TraceLock > Minions > flick.
+var chain = new[] { PadInput.LeftShoulder, PadInput.FaceWest, PadInput.FaceSouth, PadInput.FaceNorth, PadInput.FaceEast, PadInput.RightTrigger };
+var chainCommands = new[] { ModCommand.ModMenu, ModCommand.Vitals, ModCommand.Lock, ModCommand.Gold, ModCommand.RepeatEntry, ModCommand.TraceLock };
 for (int i = 0; i < chain.Length; i++)
     Check(Pad(Frame(chain.Skip(i).Append(PadInput.RightShoulder).Append(PadInput.RightStickUp).ToArray())) == chainCommands[i],
         $"{chainCommands[i]} beats everything after it");
-var unguarded = new PadFrame(); unguarded.PressUnguarded(PadInput.RightTrigger);
-Check(Pad(unguarded) == ExplorationCommand.TraceLockUnavailable, "an unguarded R2 says the trace lock is unavailable");
-var unguardedWithMinion = unguarded; unguardedWithMinion.Press(PadInput.RightShoulder); unguardedWithMinion.Press(PadInput.RightStickUp);
-Check(Pad(unguardedWithMinion) == ExplorationCommand.TraceLockUnavailable, "unavailable beats Minions and a flick");
-var guardedAndUnguarded = unguarded; guardedAndUnguarded.Press(PadInput.RightTrigger);
-Check(Pad(guardedAndUnguarded) == ExplorationCommand.TraceLock, "a guarded R2 beats an unguarded one");
-foreach (var (button, command) in new[] { (PadInput.FaceWest, ExplorationCommand.Vitals), (PadInput.FaceSouth, ExplorationCommand.Lock),
-    (PadInput.FaceNorth, ExplorationCommand.Gold), (PadInput.FaceEast, ExplorationCommand.RepeatEntry) })
+foreach (var trigger in new[] { PadInput.RightTrigger, PadInput.LeftTrigger })
 {
-    var withButton = unguarded; withButton.Press(button);
-    Check(Pad(withButton) == command, $"{button} beats an unguarded R2");
+    var custom = new CommandTable(new[] { new CommandBinding(ModCommand.Lock, new PadChord(trigger), default) });
+    var unguarded = new PadFrame(); unguarded.PressUnguarded(trigger);
+    Check(custom.ResolvePad(unguarded, true) == new PadResolution(ModCommand.None, ModCommand.Lock), $"an unguarded {trigger} fills Unguarded and no command");
+    Check(custom.ResolvePad(unguarded, false) == default, $"an unguarded {trigger} is dropped while the layer is inactive");
+    var guarded = Frame(trigger);
+    Check(custom.ResolvePad(guarded, true) == new PadResolution(ModCommand.Lock, ModCommand.None), $"a guarded {trigger} gives the command");
+    var demoted = Frame(trigger); demoted.Demote(trigger);
+    Check(!demoted.Has(trigger) && demoted.HasUnguarded(trigger), "Demote moves a press to the unguarded set");
 }
-Check(Pad(Frame(PadInput.RightShoulder, PadInput.RightStickDown)) == ExplorationCommand.Minions, "Minions beats a flick");
-Check(Pad(Frame(PadInput.RightStickUp, PadInput.RightStickLeft)) == ExplorationCommand.CategoryPrevious, "a flick resolves in table order");
+var unguardedR2 = new PadFrame(); unguardedR2.PressUnguarded(PadInput.RightTrigger);
+Check(table.ResolvePad(unguardedR2, true) == new PadResolution(ModCommand.None, ModCommand.TraceLock), "the default R2 binding reports the trace lock as unguarded");
+var withButton = unguardedR2; withButton.Press(PadInput.FaceSouth);
+Check(table.ResolvePad(withButton, true).Command == ModCommand.Lock, "an earlier row's guarded press beats a later unguarded one");
+var cleared = Frame(PadInput.Back, PadInput.FaceSouth); cleared.Clear(PadInput.Back);
+Check(!cleared.Has(PadInput.Back) && cleared.Has(PadInput.FaceSouth), "Clear removes one input");
+Check(Pad(Frame(PadInput.RightShoulder, PadInput.RightStickDown)) == ModCommand.Minions, "Minions beats a flick");
+Check(Pad(Frame(PadInput.RightStickUp, PadInput.RightStickLeft)) == ModCommand.CategoryPrevious, "a flick resolves in table order");
 
 // The layer gates every pad chord, the keyboard needs no layer.
 foreach (var r in rows.Where(r => r.pad != PadInput.None))
-    Check(Pad(Frame(r.pad), false) == ExplorationCommand.None, $"{r.pad} is dropped while the layer is inactive");
-Check(Pad(unguarded, false) == ExplorationCommand.None, "an unguarded R2 is dropped while the layer is inactive");
+    Check(Pad(Frame(r.pad), false) == ModCommand.None, $"{r.pad} is dropped while the layer is inactive");
 
 // Keyboard: exact modifiers, table order.
-ExplorationCommand Key(string name, KeyMods held) =>
+ModCommand Key(string name, KeyMods held) =>
     table.ResolveKeyboard(i => table.Bindings[i].Key.Key == name, held);
 foreach (var r in rows.Where(r => r.key != null))
-    Check(Key(r.key, KeyMods.Ctrl) == r.cmd, $"Ctrl+{r.key} gives {r.cmd}");
-Check(Key("B", KeyMods.Ctrl | KeyMods.Shift) == ExplorationCommand.None, "Ctrl+Shift+B gives nothing");
-Check(Key("B", KeyMods.Ctrl | KeyMods.Alt) == ExplorationCommand.None, "Ctrl+Alt+B gives nothing");
-Check(Key("B", KeyMods.None) == ExplorationCommand.None, "a bare B gives nothing");
-Check(Key("B", KeyMods.Shift) == ExplorationCommand.None, "Shift+B gives nothing");
-Check(Key("Q", KeyMods.Ctrl) == ExplorationCommand.None, "an unbound key gives nothing");
-Check(table.ResolveKeyboard(_ => true, KeyMods.Ctrl) == ExplorationCommand.Lock, "same-frame ties resolve in table order, skipping the unbound row");
-Check(table.ResolveKeyboard(_ => true, KeyMods.None) == ExplorationCommand.None, "no modifiers, no keyboard command");
+    Check(Key(r.key, r.mods) == r.cmd, $"{BindingText.FormatKey(new KeyChord(r.key, r.mods))} gives {r.cmd}");
+Check(Key("B", KeyMods.Ctrl | KeyMods.Shift) == ModCommand.None, "Ctrl+Shift+B gives nothing");
+Check(Key("B", KeyMods.Ctrl | KeyMods.Alt) == ModCommand.None, "Ctrl+Alt+B gives nothing");
+Check(Key("B", KeyMods.None) == ModCommand.None, "a bare B gives nothing");
+Check(Key("B", KeyMods.Shift) == ModCommand.None, "Shift+B gives nothing");
+Check(Key("R", KeyMods.Ctrl) == ModCommand.None && Key("R", KeyMods.Shift) == ModCommand.None, "Vitals needs a bare R");
+Check(Key("F1", KeyMods.Ctrl | KeyMods.Shift) == ModCommand.None, "the menu key is exact like every chord");
+Check(Key("Q", KeyMods.Ctrl) == ModCommand.None, "an unbound key gives nothing");
+Check(table.ResolveKeyboard(_ => true, KeyMods.Ctrl) == ModCommand.ModMenu, "same-frame ties resolve in table order");
+Check(table.ResolveKeyboard(_ => true, KeyMods.None) == ModCommand.Vitals, "no modifiers gives the bare-key command");
 Check(new KeyChord("B", KeyMods.Ctrl).Matches(KeyMods.Ctrl) && !new KeyChord("B", KeyMods.Ctrl).Matches(KeyMods.Ctrl | KeyMods.Shift), "KeyChord matches exactly");
+
+// BindingText.
+foreach (PadInput input in Enum.GetValues(typeof(PadInput)))
+{
+    Check(BindingText.TryParsePad(BindingText.FormatPad(input), out var parsed) && parsed == input, $"{input} round-trips");
+    Check(BindingText.TryParsePad(BindingText.FormatPad(input).ToUpperInvariant(), out parsed) && parsed == input, $"{input} parses case-insensitively");
+}
+Check(BindingText.FormatPad(PadInput.None) == "none" && BindingText.FormatPad(PadInput.RightStickUp) == "RightStickUp", "pad names are the position names");
+foreach (var junk in new[] { "", " ", null, "Cross", "FaceSouth+FaceEast", "12", "default" })
+    Check(!BindingText.TryParsePad(junk, out _), $"pad junk '{junk}' is rejected");
+foreach (var chord in rows.Where(r => r.key != null).Select(r => new KeyChord(r.key, r.mods))
+    .Concat(new[] { new KeyChord("Keypad5", KeyMods.Ctrl | KeyMods.Shift), new KeyChord("F12", KeyMods.Ctrl | KeyMods.Shift | KeyMods.Alt),
+        new KeyChord("LeftArrow", KeyMods.Alt), new KeyChord(null, KeyMods.None) }))
+    Check(BindingText.TryParseKey(BindingText.FormatKey(chord), out var back) && back == chord, $"{BindingText.FormatKey(chord)} round-trips");
+Check(BindingText.FormatKey(new KeyChord("Keypad5", KeyMods.Alt | KeyMods.Ctrl | KeyMods.Shift)) == "Ctrl+Shift+Alt+Keypad5", "modifier order is Ctrl, Shift, Alt");
+Check(BindingText.FormatKey(new KeyChord("Keypad5", KeyMods.Ctrl | KeyMods.Shift)) == "Ctrl+Shift+Keypad5", "Ctrl+Shift+Keypad5");
+Check(BindingText.TryParseKey("ctrl+shift+keypad5", out var lower) && lower == new KeyChord("Keypad5", KeyMods.Ctrl | KeyMods.Shift), "key parsing is case-insensitive");
+Check(BindingText.TryParseKey("b", out lower) && lower == new KeyChord("B", KeyMods.None), "a letter is upper-cased");
+Check(BindingText.TryParseKey("NONE", out lower) && lower.Key == null, "none parses to an unbound chord");
+foreach (var junk in new[] { "", "  ", null, "Ctrl+", "+B", "Ctrl+Ctrl+B", "Ctrl", "Foo+B", "B C", "Ctrl++B", "B-" })
+    Check(!BindingText.TryParseKey(junk, out _), $"key junk '{junk}' is rejected");
+
+// BindingSet.
+(BindingSet set, MemoryStore store, List<string> log) NewSet()
+{
+    var store = new MemoryStore(); var log = new List<string>();
+    var set = new BindingSet(store, CommandTable.Default, log.Add);
+    set.Load();
+    return (set, store, log);
+}
+PadInput PadOf(BindingSet set, ModCommand c) => set.Current.For(c).Pad.Input;
+KeyChord KeyOf(BindingSet set, ModCommand c) => set.Current.For(c).Key;
+{
+    var (set, store, log) = NewSet();
+    Check(set.Version == 1, "Load counts as a version");
+    Check(PadOf(set, ModCommand.Lock) == PadInput.FaceSouth && KeyOf(set, ModCommand.Lock) == new KeyChord("B", KeyMods.Ctrl), "an empty store gives the defaults");
+    var result = set.Assign(ModCommand.Lock, BindingDevice.Pad, "FaceEast");
+    Check(result.Outcome == BindingOutcome.Changed && result.Displaced == ModCommand.RepeatEntry, "taking another command's button reports it displaced");
+    Check(PadOf(set, ModCommand.Lock) == PadInput.FaceEast && PadOf(set, ModCommand.RepeatEntry) == PadInput.None, "the chord moves; the old holder is unbound");
+    Check(store.Values[(ModCommand.RepeatEntry, BindingDevice.Pad)] == "none" && store.Values[(ModCommand.Lock, BindingDevice.Pad)] == "FaceEast", "the displaced command stores none, the capture an explicit position");
+    Check(set.Version == 2, "Assign bumps the version");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "FaceEast").Outcome == BindingOutcome.Unchanged && set.Version == 2, "the same chord again is unchanged");
+    result = set.Assign(ModCommand.Lock, BindingDevice.Pad, "default");
+    Check(result.Outcome == BindingOutcome.Changed && result.Displaced == ModCommand.None && PadOf(set, ModCommand.Lock) == PadInput.FaceSouth, "default restores the table chord");
+    Check(store.Values[(ModCommand.Lock, BindingDevice.Pad)] == "default", "default is stored as the word");
+    result = set.Assign(ModCommand.Gold, BindingDevice.Pad, "none");
+    Check(result.Outcome == BindingOutcome.Changed && PadOf(set, ModCommand.Gold) == PadInput.None, "none clears");
+    result = set.Assign(ModCommand.Gold, BindingDevice.Keyboard, "ctrl+shift+keypad9");
+    Check(KeyOf(set, ModCommand.Gold) == new KeyChord("Keypad9", KeyMods.Ctrl | KeyMods.Shift) && store.Values[(ModCommand.Gold, BindingDevice.Keyboard)] == "Ctrl+Shift+Keypad9", "a key chord is stored canonically");
+    result = set.Assign(ModCommand.Lock, BindingDevice.Keyboard, "Ctrl+G");
+    Check(result.Displaced == ModCommand.Gold || KeyOf(set, ModCommand.Gold).Key == "Keypad9", "Gold had moved off Ctrl+G, so nobody is displaced");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Keyboard, "Ctrl+Keypad9").Outcome == BindingOutcome.Changed, "a free chord binds");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Nonsense").Outcome == BindingOutcome.Refused, "a junk chord is refused");
+    Check(set.Assign(ModCommand.None, BindingDevice.Pad, "FaceEast").Outcome == BindingOutcome.Refused, "no command, no binding");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Back").Outcome == BindingOutcome.Refused, "Back is never bindable");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Refused, "L3 is not bindable while it is another pad's mod button");
+    set.PadExcluded = input => PadCapture.IsExcluded(input, false);
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Changed, "L3 is bindable once that option is off");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Back").Outcome == BindingOutcome.Refused, "Back stays excluded");
+}
+{
+    // The way into the menu from the keyboard.
+    var (set, store, _) = NewSet();
+    Check(set.Assign(ModCommand.ModMenu, BindingDevice.Keyboard, "none").Outcome == BindingOutcome.Refused, "the keyboard menu shortcut cannot be cleared");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Keyboard, "Ctrl+F1").Outcome == BindingOutcome.Refused && KeyOf(set, ModCommand.ModMenu).Key == "F1", "another command cannot take it");
+    Check(set.Assign(ModCommand.ModMenu, BindingDevice.Keyboard, "Ctrl+F2").Outcome == BindingOutcome.Changed && KeyOf(set, ModCommand.ModMenu).Key == "F2", "it can change");
+    Check(set.Assign(ModCommand.ModMenu, BindingDevice.Pad, "none").Outcome == BindingOutcome.Changed && PadOf(set, ModCommand.ModMenu) == PadInput.None, "the pad shortcut can be none");
+    Check(set.Assign(ModCommand.ModMenu, BindingDevice.Keyboard, "default").Outcome == BindingOutcome.Changed && KeyOf(set, ModCommand.ModMenu).Key == "F1", "and back to default");
+    var result = set.Assign(ModCommand.Lock, BindingDevice.Keyboard, "Ctrl+G");
+    Check(result.Displaced == ModCommand.Gold && KeyOf(set, ModCommand.Gold).Key == null, "keyboard chords displace too");
+}
+{
+    // Load: hand-edited values.
+    var store = new MemoryStore(); var log = new List<string>();
+    store.Values[(ModCommand.ModMenu, BindingDevice.Keyboard)] = "none";
+    store.Values[(ModCommand.Lock, BindingDevice.Pad)] = "garbage";
+    store.Values[(ModCommand.Gold, BindingDevice.Pad)] = "FaceSouth";
+    store.Values[(ModCommand.Minions, BindingDevice.Pad)] = "Back";
+    store.Values[(ModCommand.Status, BindingDevice.Keyboard)] = "Ctrl+B";
+    store.Values[(ModCommand.Vitals, BindingDevice.Pad)] = "RightStickUp";
+    var set = new BindingSet(store, CommandTable.Default, log.Add);
+    set.Load(); set.Load();
+    Check(KeyOf(set, ModCommand.ModMenu) == new KeyChord("F1", KeyMods.Ctrl), "a keyboard menu shortcut of none loads as the default");
+    Check(PadOf(set, ModCommand.Gold) == PadInput.FaceSouth && PadOf(set, ModCommand.Lock) == PadInput.None, "an explicit chord beats a default-derived one, and the loser is unbound");
+    Check(PadOf(set, ModCommand.Minions) == PadInput.None, "a stored excluded input loads as unbound");
+    Check(KeyOf(set, ModCommand.Status) == new KeyChord("B", KeyMods.Ctrl) && KeyOf(set, ModCommand.Lock).Key == null, "an explicit key beats the default holder");
+    Check(PadOf(set, ModCommand.Vitals) == PadInput.RightStickUp && PadOf(set, ModCommand.CategoryPrevious) == PadInput.None, "explicit beats default-derived in either order");
+    Check(store.Values[(ModCommand.Lock, BindingDevice.Pad)] == "garbage" && store.Values[(ModCommand.ModMenu, BindingDevice.Keyboard)] == "none", "load never writes back");
+    Check(log.Count(line => line.Contains("garbage")) == 1, "a bad value is logged once across loads");
+    Check(set.Version == 2, "each Load bumps the version");
+    // Explicit pair clashes: table order decides.
+    var tie = new MemoryStore();
+    tie.Values[(ModCommand.Gold, BindingDevice.Pad)] = "FaceEast"; tie.Values[(ModCommand.Lock, BindingDevice.Pad)] = "FaceEast";
+    var tieSet = new BindingSet(tie, CommandTable.Default, _ => { }); tieSet.Load();
+    Check(PadOf(tieSet, ModCommand.Lock) == PadInput.FaceEast && PadOf(tieSet, ModCommand.Gold) == PadInput.None, "two explicit holders: the first in table order keeps it");
+}
+{
+    // Migration.
+    var (set, store, _) = NewSet();
+    LegacyBindings.Migrate(set, "R", true, "F1", true);
+    Check(store.Values.Count == 0, "all-default legacy values change nothing");
+    LegacyBindings.Migrate(set, "X", false, "F5", false);
+    Check(KeyOf(set, ModCommand.Vitals) == new KeyChord("X", KeyMods.None) && PadOf(set, ModCommand.Vitals) == PadInput.None, "ReportKey and ReportWithControllerView carry over");
+    Check(KeyOf(set, ModCommand.ModMenu) == new KeyChord("F5", KeyMods.Ctrl) && PadOf(set, ModCommand.ModMenu) == PadInput.None, "OpenKey and ControllerShortcut carry over");
+    var (none, _, noneLog) = NewSet();
+    LegacyBindings.Migrate(none, "None", true, "None", true);
+    Check(KeyOf(none, ModCommand.Vitals).Key == null, "a ReportKey of None unbinds the vitals key");
+    Check(KeyOf(none, ModCommand.ModMenu) == new KeyChord("F1", KeyMods.Ctrl) && noneLog.Any(l => l.Contains("cannot be cleared")), "an OpenKey of None keeps the default and says why");
+    var (kept, keptStore, _) = NewSet();
+    keptStore.Values[(ModCommand.Vitals, BindingDevice.Keyboard)] = "Ctrl+V";
+    keptStore.Values[(ModCommand.Vitals, BindingDevice.Pad)] = "FaceEast";
+    keptStore.Values[(ModCommand.ModMenu, BindingDevice.Keyboard)] = "Ctrl+F9";
+    keptStore.Values[(ModCommand.ModMenu, BindingDevice.Pad)] = "RightShoulder";
+    kept.Load();
+    LegacyBindings.Migrate(kept, "X", false, "F5", false);
+    Check(keptStore.Values[(ModCommand.Vitals, BindingDevice.Keyboard)] == "Ctrl+V" && keptStore.Values[(ModCommand.Vitals, BindingDevice.Pad)] == "FaceEast" &&
+        keptStore.Values[(ModCommand.ModMenu, BindingDevice.Keyboard)] == "Ctrl+F9" && keptStore.Values[(ModCommand.ModMenu, BindingDevice.Pad)] == "RightShoulder",
+        "a value the player already set is never overwritten");
+}
+
+// PadCapture.
+foreach (bool leftStick in new[] { true, false })
+{
+    Check(PadCapture.Decide(Frame(), leftStick) == (CaptureStep.Wait, PadInput.None), "nothing pressed waits");
+    Check(PadCapture.Decide(Frame(PadInput.Back), leftStick).Step == CaptureStep.Cancel, "Back (Create) always cancels");
+    Check(PadCapture.Decide(Frame(PadInput.Back, PadInput.FaceSouth), leftStick).Step == CaptureStep.Cancel, "a mod button beats a bindable press");
+    foreach (var input in new[] { PadInput.FaceSouth, PadInput.FaceEast, PadInput.FaceWest, PadInput.FaceNorth, PadInput.LeftShoulder, PadInput.RightShoulder,
+        PadInput.LeftTrigger, PadInput.RightTrigger, PadInput.DPadUp, PadInput.DPadDown, PadInput.DPadLeft, PadInput.DPadRight, PadInput.RightStickUp,
+        PadInput.RightStickDown, PadInput.RightStickLeft, PadInput.RightStickRight, PadInput.RightStickPress, PadInput.Start })
+        Check(PadCapture.Decide(Frame(input), leftStick) == (CaptureStep.Bind, input), $"{input} binds");
+}
+Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), true).Step == CaptureStep.Cancel, "L3 cancels while it is the other pads' mod button");
+Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), false) == (CaptureStep.Bind, PadInput.LeftStickPress), "L3 binds once that option is off");
+Check(PadCapture.IsExcluded(PadInput.Back, false) && PadCapture.IsExcluded(PadInput.Back, true) && PadCapture.IsExcluded(PadInput.LeftStickPress, true) && !PadCapture.IsExcluded(PadInput.LeftStickPress, false), "excluded inputs by setting");
+var order = new[] { PadInput.FaceSouth, PadInput.FaceEast, PadInput.FaceWest, PadInput.FaceNorth, PadInput.LeftShoulder, PadInput.RightShoulder, PadInput.LeftTrigger, PadInput.RightTrigger,
+    PadInput.DPadUp, PadInput.DPadDown, PadInput.DPadLeft, PadInput.DPadRight, PadInput.RightStickUp, PadInput.RightStickDown, PadInput.RightStickLeft, PadInput.RightStickRight,
+    PadInput.RightStickPress, PadInput.LeftStickPress, PadInput.Start };
+for (int i = 0; i < order.Length; i++)
+    Check(PadCapture.Decide(Frame(order.Skip(i).ToArray()), false) == (CaptureStep.Bind, order[i]), $"{order[i]} wins over everything after it");
 
 // R2: the trace lock.
 const GuidanceMode B = GuidanceMode.Beacon, T = GuidanceMode.Trace;
@@ -161,3 +314,10 @@ Check(TraceGuide.Repeat(true, B, true) == RepeatChoice.Stretch, "Circle in beaco
 Check(TraceGuide.Repeat(true, B, false) == RepeatChoice.Entry, "Circle in beacon mode without tracing repeats the entry");
 
 Console.WriteLine($"Exploration input tests passed: {checks} checks.");
+
+sealed class MemoryStore : IBindingStore
+{
+    internal readonly Dictionary<(ModCommand, BindingDevice), string> Values = new();
+    public string Read(ModCommand command, BindingDevice device) => Values.GetValueOrDefault((command, device));
+    public void Write(ModCommand command, BindingDevice device, string text) => Values[(command, device)] = text;
+}

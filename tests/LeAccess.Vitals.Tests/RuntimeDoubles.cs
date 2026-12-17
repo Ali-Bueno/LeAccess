@@ -79,10 +79,10 @@ namespace LeAccess.Accessibility.Vitals
     {
         internal static bool KeyboardPressed, ControllerPressed;
         internal static int Calls;
-        internal static bool ReportPressed(UnityEngine.KeyCode key, bool controller)
+        internal static bool ReportPressed()
         {
             Calls++;
-            return key != UnityEngine.KeyCode.None && KeyboardPressed || controller && ControllerPressed;
+            return KeyboardPressed || ControllerPressed;
         }
         internal static bool Gold;
         internal static bool GoldPressed() => Gold;

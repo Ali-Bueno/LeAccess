@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.ModMenu;
 using LeAccess.I18n;
 
@@ -163,6 +164,7 @@ foreach (string file in Directory.EnumerateFiles(Path.Combine(repo, "LeAccess"),
             section = constant.Success ? constant.Groups[1].Value : null;
         }
         if (section != null && ModMenuCatalog.SoundPageSections.Contains(section)) continue;
+        if (section != null && ModMenuCatalog.Retired.Contains($"{section}/{key}")) continue;
         binds++;
         bool found = section != null ? listed.Contains($"{section}/{key}") : listed.Any(entry => entry.EndsWith("/" + key));
         Check(found, $"{section ?? "?"}/{key} ({Path.GetFileName(file)}) is in the menu catalog");
@@ -170,13 +172,105 @@ foreach (string file in Directory.EnumerateFiles(Path.Combine(repo, "LeAccess"),
 }
 Check(binds >= 50, $"found the mod's options ({binds})");
 
+// The Controls pages.
+var store = new MemoryBindings();
+var bindings = new BindingSet(store, CommandTable.Default, _ => { });
+bindings.Load();
+var family = PadFamily.PlayStation;
+var controls = ControlsPages.Build(bindings, () => family);
+Equal(ModText.Get("menu.group.controls"), controls.Label, "the group is titled Controls");
+Equal(2, controls.Page.Items.Count, "a controller page and a keyboard page");
+Equal(ModText.Get("controls.page.pad"), controls.Page.Items[0].Label, "controller page title");
+Equal(ModText.Get("controls.page.keyboard"), controls.Page.Items[1].Label, "keyboard page title");
+foreach (var pageItem in controls.Page.Items)
+{
+    var items = pageItem.Page.Items.Cast<BindingItem>().ToList();
+    Check(items.Select(item => item.Command).SequenceEqual(ModCommands.Bindable), $"{pageItem.Label} lists every bindable command in page order");
+}
+foreach (var command in ModCommands.Bindable)
+{
+    string id = ModCommands.Id(command);
+    Check(english.ContainsKey($"controls.command.{id}") && english.ContainsKey($"controls.command.{id}.details"), $"texts for command {id}");
+}
+foreach (string key in new[] { "menu.group.controls", "controls.page.pad", "controls.page.keyboard", "controls.unbound", "controls.press_button", "controls.press_key",
+    "controls.moved", "controls.refused_last", "controls.unavailable", "controls.pad_hint", "controls.key_hint", "controls.key.ctrl", "controls.key.shift",
+    "controls.key.alt", "controls.key.numpad", "input.button.create", "input.button.options", "input.button.view", "input.button.menu",
+    "input.button.right_stick_up", "input.button.right_stick_down", "input.button.right_stick_left", "input.button.right_stick_right" })
+    Check(english.ContainsKey(key), $"controls text {key}");
+Check(english.Keys.All(key => !key.StartsWith("menu.option.mod_menu_") && !key.StartsWith("menu.option.vitals_report_key") && !key.StartsWith("menu.option.vitals_controller_view")),
+    "the retired option texts are gone");
+BindingItem Item(ModCommand command, BindingDevice device) =>
+    (BindingItem)controls.Page.Items[device == BindingDevice.Pad ? 0 : 1].Page.Items.Cast<MenuItem>().Single(item => ((BindingItem)item).Command == command);
+var lockPad = Item(ModCommand.Lock, BindingDevice.Pad);
+var lockKey = Item(ModCommand.Lock, BindingDevice.Keyboard);
+Equal(ModText.Get("controls.command.lock"), lockPad.Label, "label is the command's");
+Equal(ModText.Get("input.button.cross"), lockPad.Value, "PlayStation names the south button Cross");
+family = PadFamily.Xbox;
+Equal("A", lockPad.Value, "Xbox names it A");
+Equal(ModText.Get("input.button.left_shoulder"), Item(ModCommand.ModMenu, BindingDevice.Pad).Value, "Xbox names L1 Left Shoulder");
+Equal(ModText.Get("input.button.left_stick_button"), ChordNames.Pad(PadInput.LeftStickPress, PadFamily.Xbox), "Xbox L3");
+Equal(ModText.Get("input.button.view"), ChordNames.Pad(PadInput.Back, PadFamily.Xbox), "Xbox Back is View");
+family = PadFamily.PlayStation;
+Equal("L1", Item(ModCommand.ModMenu, BindingDevice.Pad).Value, "PlayStation names L1");
+Equal(ModText.Get("input.button.create"), ChordNames.Pad(PadInput.Back, PadFamily.PlayStation), "PlayStation Back is Create");
+Equal(ModText.Get("input.button.options"), ChordNames.Pad(PadInput.Start, PadFamily.PlayStation), "PlayStation Start is Options");
+Equal("L3", ChordNames.Pad(PadInput.LeftStickPress, PadFamily.PlayStation), "PlayStation L3");
+Equal(ModText.Get("controls.unbound"), Item(ModCommand.Status, BindingDevice.Pad).Value, "no button reads unbound");
+Equal("Ctrl + B", lockKey.Value, "a keyboard chord reads with its modifiers");
+Equal("R", Item(ModCommand.Vitals, BindingDevice.Keyboard).Value, "a bare key reads alone");
+Equal(ModText.Format("controls.key.numpad", "5"), ChordNames.Key(new KeyChord("Keypad5", KeyMods.None)), "numpad keys read as Numpad 5");
+Equal(string.Join(" + ", ModText.Get("controls.key.ctrl"), ModText.Get("controls.key.shift"), ModText.Get("controls.key.alt"), ModText.Format("controls.key.numpad", "5")),
+    ChordNames.Key(new KeyChord("Keypad5", KeyMods.Ctrl | KeyMods.Shift | KeyMods.Alt)), "modifiers in order");
+Equal("Left Arrow", ChordNames.Key(new KeyChord("LeftArrow", KeyMods.None)), "a key name reads as words");
+Equal("3", ChordNames.Key(new KeyChord("Alpha3", KeyMods.None)), "a number row key reads as its digit");
+Check(lockPad.Details.Contains(ModText.Get("controls.command.lock.details")) && lockPad.Details.Contains(ModText.Format("menu.default", ModText.Get("input.button.cross"))) &&
+    lockPad.Details.Contains(ModText.Get("controls.pad_hint")), "details give the description, the default and the hint");
+Check(lockKey.Details.Contains(ModText.Get("controls.key_hint")), "keyboard details give their own hint");
+Equal(MenuCapture.PadButton, lockPad.Activate().Capture, "Cross on a pad binding waits for a button");
+Equal(ModText.Get("controls.press_button"), lockPad.Activate().Speech, "and says so");
+Equal(MenuCapture.KeyChord, lockKey.Activate().Capture, "Cross on a key binding waits for a key");
+Equal(MenuCapture.None, new Plain("x").Activate().Capture, "other entries wait for nothing");
+var moved = lockPad.Bind("FaceEast");
+Equal(ModText.Format("controls.moved", ModText.Get("input.button.circle"), ModText.Get("controls.command.repeat_entry")), moved.Speech, "taking a button says who lost it");
+Equal(ModText.Get("input.button.circle"), lockPad.Value, "the item follows the live binding");
+Equal(ModText.Get("controls.unbound"), Item(ModCommand.RepeatEntry, BindingDevice.Pad).Value, "the displaced command reads unbound");
+var cleared = lockPad.Alternate();
+Equal(ModText.Get("controls.unbound"), cleared.Speech, "Square clears");
+Equal(ModText.Get("controls.unbound"), lockPad.Value, "and the item reads unbound");
+Equal(ModText.Get("input.button.cross"), lockPad.Restore().Speech, "Triangle restores the default");
+var menuKey = Item(ModCommand.ModMenu, BindingDevice.Keyboard);
+Equal(ModText.Get("controls.refused_last"), menuKey.Alternate().Speech, "the keyboard menu shortcut cannot be cleared");
+Equal(ModText.Get("controls.refused_last"), lockKey.Bind("Ctrl+F1").Speech, "or taken");
+Equal("Ctrl + F1", menuKey.Value, "it keeps its chord");
+Equal(ModText.Format("menu.capture_cancelled", lockKey.Value), lockKey.Cancelled().Speech, "a cancelled capture says so and reads the binding");
+var nav = new MenuNavigator(controls.Page.Items[0].Page);
+nav.Handle(MenuCommand.Next);
+var viaNavigator = nav.Handle(MenuCommand.Reset);
+Equal(Item(ModCommand.CategoryPrevious, BindingDevice.Pad).Value, viaNavigator.Speech, "Triangle through the navigator restores the entry's default");
+var capture = nav.Handle(MenuCommand.Activate);
+Equal(MenuCapture.PadButton, capture.Capture, "Cross through the navigator asks for a capture");
+Plain.Pressed = 0;
+var plain = new MenuNavigator(new MenuPage("P", new MenuItem[] { new Plain("a") }));
+plain.Handle(MenuCommand.Preview);
+Equal(1, Plain.Pressed, "Alternate on an ordinary entry still previews");
+Equal(null, plain.Handle(MenuCommand.Reset).Speech, "Restore on an entry with no default says nothing");
+
 Console.WriteLine($"ModMenu tests passed: {checks} checks");
 
 sealed class Plain : MenuItem
 {
+    internal static int Pressed;
     private readonly string _label;
     internal Plain(string label) => _label = label;
     internal override string Label => _label;
+    internal override bool Preview() { Pressed++; return true; }
+}
+
+sealed class MemoryBindings : IBindingStore
+{
+    private readonly Dictionary<(ModCommand, BindingDevice), string> _values = new();
+    public string Read(ModCommand command, BindingDevice device) => _values.GetValueOrDefault((command, device));
+    public void Write(ModCommand command, BindingDevice device, string text) => _values[(command, device)] = text;
 }
 
 sealed class FakeSetting : ISetting

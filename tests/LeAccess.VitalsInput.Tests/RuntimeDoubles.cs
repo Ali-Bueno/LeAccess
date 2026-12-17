@@ -65,7 +65,7 @@ namespace LeAccess
 }
 namespace LeAccess.Accessibility.Exploration
 {
-    internal static class ExplorationInput { internal static ExplorationCommand Command; }
+    internal static class ExplorationInput { internal static LeAccess.Accessibility.Controls.ModCommand Command; }
 }
 namespace LeAccess.Accessibility.Navigation
 {

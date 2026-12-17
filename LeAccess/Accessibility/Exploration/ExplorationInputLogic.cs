@@ -3,8 +3,6 @@ using System.Collections.Generic;
 
 namespace LeAccess.Accessibility.Exploration;
 
-internal enum ExplorationCommand { None, CategoryPrevious, CategoryNext, EntryPrevious, EntryNext, Lock, Vitals, Gold, Status, RepeatEntry, TraceLock, TraceLockUnavailable, Minions }
-
 internal enum FlickDirection { None, Up, Down, Left, Right }
 
 // Pure stick logic: no Unity or Rewired types so it can be unit tested.

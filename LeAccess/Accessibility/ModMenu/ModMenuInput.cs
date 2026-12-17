@@ -1,5 +1,6 @@
 using System;
 using LeAccess.Accessibility.Announcements;
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.Exploration;
 using Rewired;
 using UnityEngine;
@@ -7,7 +8,7 @@ using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.ModMenu;
 
-/// <summary>The menu chord and the menu's own commands, read from the pad templates and the keyboard.</summary>
+/// <summary>The menu chord, the binding captures and the menu's own commands, read from the pad templates and the keyboard.</summary>
 internal static class ModMenuInput
 {
     private const double RepeatDelaySeconds = 0.4, RepeatIntervalSeconds = 0.12;
@@ -22,12 +23,11 @@ internal static class ModMenuInput
         return player is null || player.WasCollected ? null : player;
     }
 
-    /// <summary>L1 pressed while Create, L3 or the mod button is held, or Ctrl + the open key.</summary>
-    internal static bool ChordPressed(bool controller, KeyCode openKey, bool leftStickOnOtherPads)
+    /// <summary>The ModMenu pad binding pressed while Create, L3 or the mod button is held, or its keyboard chord.</summary>
+    internal static bool ChordPressed(CommandTable table, bool leftStickOnOtherPads)
     {
-        bool pressed = openKey != KeyCode.None && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
-            Input.GetKeyDown(openKey);
-        if (!controller) { ShoulderGuard.Release(); return pressed; }
+        bool pressed = ModBindings.KeyPressed(ModCommand.ModMenu);
+        var bound = table.For(ModCommand.ModMenu).Pad.Input;
         var player = CurrentPlayer();
         var joysticks = player?.controllers?.Joysticks;
         var collection = joysticks?.TryCast<Il2CppSystem.Collections.Generic.ICollection<Joystick>>();
@@ -38,17 +38,18 @@ internal static class ModMenuInput
             if (joystick is null || joystick.WasCollected) continue;
             var template = joystick.GetTemplate<IGamepadTemplate>();
             if (template is null || template.WasCollected) continue;
-            bool backIsModifier = ModifierChoice.For(LeftStickModifier.IsPlayStation(joystick), leftStickOnOtherPads) ==
-                ModifierButton.Back;
-            var stick = template.leftStick;
-            bool modifier = stick is not null && !stick.WasCollected && Held(stick.press) || backIsModifier && Held(template.back);
+            var own = PadTemplateReader.Modifier(joystick, leftStickOnOtherPads);
+            // L3 also opens the menu chord on pads where Create is the mod button.
+            bool modifier = PadTemplateReader.Down(template, PadInput.LeftStickPress) || own == PadInput.Back && PadTemplateReader.Down(template, PadInput.Back);
             if (!modifier) continue;
             anyModifier = true;
-            ShoulderGuard.Hold(player, joystick, template);
-            var shoulder = template.leftShoulder1;
-            if (shoulder is not null && !shoulder.WasCollected && shoulder.justPressed) pressed = true;
+            MenuChordGuard.Hold(player, joystick, template, bound);
+            var frame = new PadFrame();
+            PadTemplateReader.Pressed(template, ref frame, true);
+            frame.Clear(own);
+            if (table.ResolvePad(frame, true).Command == ModCommand.ModMenu) pressed = true;
         }
-        if (!anyModifier) ShoulderGuard.ReleaseWhenUp();
+        if (!anyModifier) MenuChordGuard.ReleaseWhenUp();
         return pressed;
     }
 
@@ -71,19 +72,43 @@ internal static class ModMenuInput
 
     internal static void Reset() => _heldDirection = MenuCommand.None;
 
-    /// <summary>A key pressed for capture; Escape or Circle cancel (true with KeyCode.None).</summary>
-    internal static bool TryReadKey(out KeyCode key)
+    /// <summary>The family of the first connected pad, for button names; PlayStation names with no pad.</summary>
+    internal static PadFamily PadFamilyNow()
     {
-        key = KeyCode.None;
-        if (Input.GetKeyDown(KeyCode.Escape) || AnyPad(template => Pressed(template.actionBottomRow2))) return true;
-        if (!Input.anyKeyDown) return false;
+        var joysticks = CurrentPlayer()?.controllers?.Joysticks;
+        var collection = joysticks?.TryCast<Il2CppSystem.Collections.Generic.ICollection<Joystick>>();
+        for (int index = 0; collection is not null && index < collection.Count; index++)
+        {
+            var joystick = joysticks[index];
+            if (joystick is not null && !joystick.WasCollected) return PadTemplateReader.Family(joystick);
+        }
+        return PadFamily.PlayStation;
+    }
+
+    /// <summary>The first capturable pad input of the frame; a mod button press cancels (see PadCapture).</summary>
+    internal static (CaptureStep Step, PadInput Input) ReadPadCapture(bool leftStickOnOtherPads)
+    {
+        var frame = new PadFrame();
+        AnyPad(template => { PadTemplateReader.Pressed(template, ref frame, true); return false; });
+        return PadCapture.Decide(frame, leftStickOnOtherPads);
+    }
+
+    /// <summary>A key chord for capture: any key below the mouse buttons with the modifiers held, except Escape (cancels),
+    /// the modifier keys, Insert and CapsLock. A pad mod button press cancels too.</summary>
+    internal static CaptureStep ReadKeyCapture(bool leftStickOnOtherPads, out KeyChord chord)
+    {
+        chord = default;
+        if (Input.GetKeyDown(KeyCode.Escape)) return CaptureStep.Cancel;
+        if (ReadPadCapture(leftStickOnOtherPads).Step == CaptureStep.Cancel) return CaptureStep.Cancel;
+        if (!Input.anyKeyDown) return CaptureStep.Wait;
         foreach (KeyCode code in Enum.GetValues(typeof(KeyCode)))
         {
-            if (code >= KeyCode.Mouse0 || code == KeyCode.None || IsModifier(code) || !Input.GetKeyDown(code)) continue;
-            key = code;
-            return true;
+            if (code >= KeyCode.Mouse0 || code == KeyCode.None || code == KeyCode.Escape || code == KeyCode.Insert ||
+                code == KeyCode.CapsLock || IsModifier(code) || !Input.GetKeyDown(code)) continue;
+            chord = new KeyChord(code.ToString(), ModBindings.HeldMods());
+            return CaptureStep.Bind;
         }
-        return false;
+        return CaptureStep.Wait;
     }
 
     private static MenuCommand ButtonCommand()

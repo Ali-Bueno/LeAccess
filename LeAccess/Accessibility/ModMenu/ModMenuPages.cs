@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using LeAccess.I18n;
-using UnityEngine;
 
 namespace LeAccess.Accessibility.ModMenu;
 
@@ -25,40 +24,19 @@ internal sealed class ConfigSetting : ISetting
     };
 }
 
-/// <summary>A keyboard key option: Cross waits for the next key, Escape cancels.</summary>
-internal sealed class KeyItem : MenuItem
-{
-    private readonly ConfigEntry<KeyCode> _entry;
-    private readonly string _label, _details;
-
-    internal KeyItem(ConfigEntry<KeyCode> entry, string label, string details)
-    { _entry = entry; _label = label; _details = details; }
-
-    internal override string Label => _label;
-    internal override string Value => _entry.Value == KeyCode.None ? ModText.Get("menu.key_none") : _entry.Value.ToString();
-    internal override string Details =>
-        string.Join(" ", _details, ModText.Format("menu.default", ((KeyCode)_entry.DefaultValue).ToString()));
-    internal override MenuReply Activate() => new(ModText.Get("menu.press_key"), CaptureKey: true);
-
-    internal override bool Reset()
-    {
-        _entry.Value = (KeyCode)_entry.DefaultValue;
-        return true;
-    }
-
-    internal void Set(KeyCode key) => _entry.Value = key;
-}
-
 /// <summary>Builds the menu's pages from the live config and the catalog, in the current speech language.</summary>
 internal static class ModMenuPages
 {
     private static readonly HashSet<string> LoggedUnlisted = new();
 
-    /// <summary>The root of groups; extras adds a section page's own entries after its options, such as its sounds.</summary>
-    internal static MenuPage Build(ConfigFile config, Func<MenuReply> close, Func<SectionSpec, IEnumerable<MenuItem>> extras)
+    /// <summary>The root of groups; extras adds a section page's own entries after its options, such as its sounds.
+    /// controls is the Controls group, put right after the Exploration group.</summary>
+    internal static MenuPage Build(ConfigFile config, Func<MenuReply> close, Func<SectionSpec, IEnumerable<MenuItem>> extras,
+        MenuItem controls)
     {
         var root = new List<MenuItem>();
         var listed = new HashSet<string>(ModMenuCatalog.SoundPageSections);
+        listed.UnionWith(ModMenuCatalog.ControlsSections);
         foreach (var group in ModMenuCatalog.Groups)
         {
             var pages = new List<MenuItem>();
@@ -73,6 +51,7 @@ internal static class ModMenuPages
                 if (items.Count > 0) pages.Add(new PageItem(new MenuPage(ModText.Get($"menu.section.{section.Id}"), items)));
             }
             if (pages.Count > 0) root.Add(new PageItem(new MenuPage(ModText.Get($"menu.group.{group.Id}"), pages)));
+            if (group.Id == "exploration" && controls is not null) root.Add(controls);
         }
         foreach (string section in Sections(config))
             if (!listed.Contains(section))
@@ -104,7 +83,6 @@ internal static class ModMenuPages
     {
         string label = ModText.Get($"menu.option.{spec.Id}");
         string details = ModText.Get($"menu.option.{spec.Id}.details");
-        if (entry is ConfigEntry<KeyCode> key) return new KeyItem(key, label, details);
         return new SettingItem(new ConfigSetting(entry), spec, label, details,
             spec.Choices == ModMenuCatalog.Languages ? LanguageName : null);
     }
@@ -123,8 +101,7 @@ internal static class ModMenuPages
             if (LoggedUnlisted.Add($"{section}/{definition.Key}"))
                 Plugin.Log.LogInfo($"[Mod menu] option without menu text: {section}/{definition.Key}");
             var spec = new SettingSpec(definition.Key, null);
-            items.Add(entry is ConfigEntry<KeyCode> key ? new KeyItem(key, definition.Key, entry.Description?.Description)
-                : new SettingItem(new ConfigSetting(entry), spec, definition.Key, entry.Description?.Description));
+            items.Add(new SettingItem(new ConfigSetting(entry), spec, definition.Key, entry.Description?.Description));
         }
         return items;
     }

@@ -1,14 +1,16 @@
 using System;
 using BepInEx.Configuration;
+using LeAccess.Accessibility.Controls;
 using Rewired;
 using UnityEngine;
 using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.Exploration;
 
-// One exploration command per frame from Create (L3 on non-PlayStation pads) + right stick, the keyboard and that modifier.
-// While the modifier is held in gameplay the game bindings of every button are switched off, so
-// Square and Cross do not also cast or interact; each is restored once its button is up.
+// One command per frame from the mod button (Create, or L3 on other pads) plus a bound pad input, or from the keyboard.
+// The bindings are the live ModBindings set. While the modifier is held in gameplay the game bindings of every button
+// and both triggers are switched off, so a face button does not also cast or interact; each is restored once its
+// button is up.
 internal static class ExplorationInput
 {
     private readonly struct Suppressed
@@ -23,15 +25,13 @@ internal static class ExplorationInput
 
     private struct Reading
     {
-        internal bool Modifier, LeftStickPad, PlayStationPad;
+        internal bool Modifier, LeftStickPad;
         internal PadFrame Frame;
         internal string Signature;
     }
 
     // A trigger still pulled this far keeps its binding off after the mod button is up.
     private const float TriggerHeld = 0.2f;
-    // The trigger counts as pressed when it crosses half travel, as the binding log reads it.
-    private const float TriggerPull = 0.5f;
 
     private static ConfigEntry<bool> _scanner;
     private static ConfigEntry<bool> _modifierMenu;
@@ -39,47 +39,34 @@ internal static class ExplorationInput
     private static readonly BindingSuppression<Suppressed> Ledger = new();
     private static bool _previousModifier, _active, _minionLogged;
     private static string _suppressionSignature;
-    // Each binding's key parsed once at Initialize, aligned with CommandTable.Default.Bindings (null = unbound).
-    private static KeyCode?[] _keys = Array.Empty<KeyCode?>();
-    // Each pad's own element behind the template's R2 (-1 when unknown), by joystick id; logged when it changes.
-    private static readonly System.Collections.Generic.Dictionary<int, int> TriggerElements = new();
+    // Each pad's own element behind the template's L2 and R2 (-1 when unknown), by joystick id; logged when it changes.
+    private static readonly System.Collections.Generic.Dictionary<(int, PadInput), int> TriggerElements = new();
     private static string _controllerFailure, _suppressionFailure, _keyboardFailure;
 
-    internal static ExplorationCommand Command { get; private set; }
+    internal static ModCommand Command { get; private set; }
+    // The command whose bound trigger fired on a pad that cannot hold that trigger's game binding back.
+    internal static ModCommand Unguarded { get; private set; }
     internal static bool MenuHeld { get; private set; }
     internal static bool MenuOpenedThisFrame { get; private set; }
-    internal static bool LeftStickIsModifier { get; private set; }
 
     internal static void Initialize(ConfigFile config)
     {
         _scanner = config.Bind("Exploration", "ControllerScanner", true,
-            "Drive the exploration scanner with the controller right stick while Create is held during gameplay: up/down change category, left/right change entry. Without Create the right stick stays with the game (minion commands).");
+            "Read the controller right stick as scanner commands while the mod button is held during gameplay (by default up/down change category, left/right change entry). Without the mod button the right stick stays with the game (minion commands).");
         _modifierMenu = config.Bind("Exploration", "ModifierMenu", true,
-            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) for the exploration menu (right stick = scanner, Square = life, mana, level and experience, potions and effects, Triangle = gold, passive points, skills and zone, Cross = lock the beacon, Circle = repeat the selected scanner entry, R2 = guide to the selected scanner entry by route trace (again cancels), Circle also repeats the current stretch while tracing, R1 = next minion's life). The game button bindings are paused while it is held.");
+            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) to use the controller commands: the scanner, the beacon, route tracing and the status readouts. Each command's button is set in [Controller bindings], or in the mod menu under Controls. The game button bindings are paused while the mod button is held.");
         _leftStickOnOtherPads = config.Bind("Exploration", "LeftStickOnOtherPads", true,
             "On pads other than DualSense/DualShock 4, whose Back/View button opens the game's controller menu, L3 is the mod button instead of Create. The game's L3 overlay map is switched off on those pads during gameplay only; menus keep L3 (item comparison, forge).");
+        ModBindings.UseModifierOption(_leftStickOnOtherPads);
         _previousModifier = _active = false;
         _controllerFailure = _suppressionFailure = _keyboardFailure = null;
         TriggerElements.Clear();
-        ParseKeys();
-    }
-
-    private static void ParseKeys()
-    {
-        var bindings = CommandTable.Default.Bindings;
-        _keys = new KeyCode?[bindings.Count];
-        for (int i = 0; i < bindings.Count; i++)
-        {
-            string name = bindings[i].Key.Key;
-            if (name is null) continue;
-            if (Enum.TryParse(name, out KeyCode code)) _keys[i] = code;
-            else Plugin.Log.LogWarning($"[Exploration input] unknown key '{name}' for {bindings[i].Command}; left unbound");
-        }
     }
 
     internal static void Update(bool gameplay)
     {
-        Command = ExplorationCommand.None;
+        Command = ModCommand.None;
+        Unguarded = ModCommand.None;
         MenuHeld = false;
         MenuOpenedThisFrame = false;
         if (_scanner is null) return;
@@ -88,7 +75,6 @@ internal static class ExplorationInput
             var reading = ReadControllers(_scanner.Value, _modifierMenu.Value, _leftStickOnOtherPads.Value);
             bool wentDown = reading.Modifier && !_previousModifier;
             _previousModifier = reading.Modifier;
-            LeftStickIsModifier = reading.LeftStickPad && !reading.PlayStationPad;
             if (!gameplay)
             {
                 RestoreAll("left gameplay");
@@ -116,12 +102,18 @@ internal static class ExplorationInput
             if (_active) BlockMinionCommand();
 
             var command = KeyboardCommand();
-            if (command == ExplorationCommand.None) command = CommandTable.Default.ResolvePad(reading.Frame, _active);
+            if (command == ModCommand.None && ModBindings.Set is { } bindings)
+            {
+                var resolution = bindings.Current.ResolvePad(reading.Frame, _active);
+                command = resolution.Command;
+                Unguarded = resolution.Unguarded;
+            }
             Command = command;
         }
         catch (Exception ex)
         {
-            Command = ExplorationCommand.None;
+            Command = ModCommand.None;
+            Unguarded = ModCommand.None;
             MenuHeld = false;
             MenuOpenedThisFrame = false;
             _active = false;
@@ -133,7 +125,8 @@ internal static class ExplorationInput
 
     internal static void Cleanup()
     {
-        Command = ExplorationCommand.None;
+        Command = ModCommand.None;
+        Unguarded = ModCommand.None;
         MenuHeld = false;
         MenuOpenedThisFrame = false;
         _active = false;
@@ -145,7 +138,6 @@ internal static class ExplorationInput
     private static Reading ReadControllers(bool stick, bool modifier, bool leftStickOnOtherPads)
     {
         var reading = new Reading { Signature = "" };
-        bool flicked = false;
         if (!stick && !modifier) return reading;
         var player = CurrentPlayer();
         var joysticks = player?.controllers?.Joysticks;
@@ -161,68 +153,22 @@ internal static class ExplorationInput
             if (template is null || template.WasCollected) continue;
             if (modifier)
             {
-                bool playStation = LeftStickModifier.IsPlayStation(joystick);
-                reading.PlayStationPad |= playStation;
-                var button = template.back;
-                if (ModifierChoice.For(playStation, leftStickOnOtherPads) == ModifierButton.LeftStick)
-                {
-                    reading.LeftStickPad = true;
-                    var leftStick = template.leftStick;
-                    button = leftStick is null || leftStick.WasCollected ? null : leftStick.press;
-                }
-                if (button is not null && !button.WasCollected && button.value) reading.Modifier = true;
-                var frame = reading.Frame;
-                foreach (var input in ButtonInputs)
-                    if (JustPressed(template, input)) frame.Press(input);
-                var trigger = template.rightShoulder2;
-                if (trigger is not null && !trigger.WasCollected && trigger.value >= TriggerPull && trigger.valuePrev < TriggerPull)
-                {
-                    if (TriggerElement(joystick, refresh: false) >= 0) frame.Press(PadInput.RightTrigger);
-                    else frame.PressUnguarded(PadInput.RightTrigger);
-                }
-                reading.Frame = frame;
-            }
-            if (stick && !flicked)
-            {
-                var rightStick = template.rightStick;
-                if (rightStick is null || rightStick.WasCollected) continue;
-                var value = rightStick.value;
-                var previous = rightStick.valuePrev;
-                var flick = StickFlick.Detect(value.x, value.y, previous.x, previous.y);
-                if (flick != FlickDirection.None)
-                {
-                    flicked = true;
-                    reading.Frame.Press(flick switch
-                    {
-                        FlickDirection.Up => PadInput.RightStickUp,
-                        FlickDirection.Down => PadInput.RightStickDown,
-                        FlickDirection.Left => PadInput.RightStickLeft,
-                        _ => PadInput.RightStickRight
-                    });
-                }
+                var own = PadTemplateReader.Modifier(joystick, leftStickOnOtherPads);
+                if (own == PadInput.LeftStickPress) reading.LeftStickPad = true;
+                if (PadTemplateReader.Down(template, own)) reading.Modifier = true;
+                var frame = new PadFrame();
+                PadTemplateReader.Pressed(template, ref frame, stick);
+                // The pad's own mod button never counts as a command press.
+                frame.Clear(own);
+                foreach (var trigger in Triggers)
+                    if (frame.Has(trigger) && TriggerElement(joystick, trigger, refresh: false) < 0) frame.Demote(trigger);
+                reading.Frame.Merge(frame);
             }
         }
         return reading;
     }
 
-    private static readonly PadInput[] ButtonInputs =
-    {
-        PadInput.FaceWest, PadInput.FaceSouth, PadInput.FaceNorth, PadInput.FaceEast, PadInput.RightShoulder
-    };
-
-    private static bool JustPressed(IGamepadTemplate template, PadInput input)
-    {
-        var button = input switch
-        {
-            PadInput.FaceWest => template.actionTopRow1,
-            PadInput.FaceSouth => template.actionBottomRow1,
-            PadInput.FaceNorth => template.actionTopRow2,
-            PadInput.FaceEast => template.actionBottomRow2,
-            PadInput.RightShoulder => template.rightShoulder1,
-            _ => null
-        };
-        return button is not null && !button.WasCollected && button.justPressed;
-    }
+    private static readonly PadInput[] Triggers = { PadInput.LeftTrigger, PadInput.RightTrigger };
 
     private static Player CurrentPlayer()
     {
@@ -245,7 +191,8 @@ internal static class ExplorationInput
             {
                 var joystick = joysticks[index];
                 if (joystick is null || joystick.WasCollected) continue;
-                int trigger = TriggerElement(joystick, refresh: true);
+                int leftTrigger = TriggerElement(joystick, PadInput.LeftTrigger, refresh: true);
+                int rightTrigger = TriggerElement(joystick, PadInput.RightTrigger, refresh: true);
                 var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
                 int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
                 for (int m = 0; m < mapCount; m++)
@@ -258,8 +205,9 @@ internal static class ExplorationInput
                     {
                         var element = elements[e];
                         if (element is null || element.WasCollected || !element.enabled) continue;
-                        // The right trigger is an axis in the pad's own map; its ability must not fire under the chord.
-                        bool axis = element.elementType == ControllerElementType.Axis && element.elementIdentifierId == trigger;
+                        // The triggers are axes in the pad's own map; their abilities must not fire under the chord.
+                        bool axis = element.elementType == ControllerElementType.Axis &&
+                            (element.elementIdentifierId == leftTrigger || element.elementIdentifierId == rightTrigger);
                         if (element.elementType != ControllerElementType.Button && !axis) continue;
                         element.enabled = false;
                         Ledger.Record(new Suppressed(element, joystick, element.elementIdentifierId, axis));
@@ -276,38 +224,27 @@ internal static class ExplorationInput
         }
     }
 
-    // The pad's R2 element: looked up afresh when the mod button goes down (refresh), else the last lookup for the pad.
-    // Logged per pad when it changes; a pad with none gets a warning, as R2 cannot be held back there.
-    private static int TriggerElement(Joystick joystick, bool refresh)
+    // The pad's own element behind a trigger: looked up afresh when the mod button goes down (refresh), else the last
+    // lookup for the pad. Logged per pad when it changes; a pad with none gets a warning, as that trigger cannot be held
+    // back there.
+    private static int TriggerElement(Joystick joystick, PadInput trigger, bool refresh)
     {
-        int id = joystick.id;
-        if (!refresh && TriggerElements.TryGetValue(id, out int known)) return known;
-        int element = RightTriggerElement(joystick, out string reason);
-        if (TriggerElements.TryGetValue(id, out int previous) && previous == element) return element;
-        TriggerElements[id] = element;
+        var key = (joystick.id, trigger);
+        if (!refresh && TriggerElements.TryGetValue(key, out int known)) return known;
+        int element = LookUpTrigger(joystick, trigger, out string reason);
+        if (TriggerElements.TryGetValue(key, out int previous) && previous == element) return element;
+        TriggerElements[key] = element;
         if (element >= 0)
-            Plugin.Log.LogInfo($"[Exploration input] right trigger element pad={id} element={element}");
+            Plugin.Log.LogInfo($"[Exploration input] {trigger} element pad={joystick.id} element={element}");
         else
-            Plugin.Log.LogWarning($"[Exploration input] R2 trace lock unavailable on pad={id}: {reason}; its ability cannot be held back, so R2 does nothing under the mod button there");
+            Plugin.Log.LogWarning($"[Exploration input] {trigger} unavailable on pad={joystick.id}: {reason}; its ability cannot be held back, so a command bound to it does nothing under the mod button there");
         return element;
     }
 
-    // The pad's own element behind the template's R2, or -1 with the reason when the template does not say.
-    private static int RightTriggerElement(Joystick joystick, out string reason)
+    private static int LookUpTrigger(Joystick joystick, PadInput trigger, out string reason)
     {
         reason = null;
-        try
-        {
-            var template = joystick.GetTemplate<IGamepadTemplate>();
-            var trigger = template?.rightShoulder2;
-            var source = trigger?.source;
-            var target = source?.fullTarget;
-            if (target is null || !target.hasTarget) target = source?.positiveTarget;
-            if (target is not null && target.hasTarget) return target.elementIdentifierId;
-            reason = template is null ? "no gamepad template" : trigger is null ? "template has no right trigger"
-                : source is null ? "right trigger has no source" : "right trigger source has no target";
-            return -1;
-        }
+        try { return PadTemplateReader.TriggerElement(joystick.GetTemplate<IGamepadTemplate>(), trigger, out reason); }
         catch (Exception ex)
         {
             ReportFailure("Exploration trigger lookup", ex, ref _suppressionFailure);
@@ -343,18 +280,11 @@ internal static class ExplorationInput
         Plugin.Log.LogInfo($"[Exploration input] game button bindings restored ({reason}): {count}");
     }
 
-    private static ExplorationCommand KeyboardCommand()
+    private static ModCommand KeyboardCommand()
     {
-        try
-        {
-            var held = KeyMods.None;
-            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) held |= KeyMods.Ctrl;
-            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) held |= KeyMods.Shift;
-            if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) held |= KeyMods.Alt;
-            return CommandTable.Default.ResolveKeyboard(i => _keys[i] is { } key && Input.GetKeyDown(key), held);
-        }
+        try { return ModBindings.KeyboardCommand(); }
         catch (Exception ex) { ReportFailure("Exploration keyboard", ex, ref _keyboardFailure); }
-        return ExplorationCommand.None;
+        return ModCommand.None;
     }
 
     private static void ReportFailure(string source, Exception exception, ref string previous)

@@ -4,6 +4,7 @@
     <Compile Include="../LeAccess.MenuReading.Tests/RuntimeDoubles.cs" Link="RuntimeDoubles.cs" />
     <Compile Include="../LeAccess.MenuReading.Tests/GeometryDoubles.cs" Link="GeometryDoubles.cs" />
     <Compile Include="../../LeAccess/Accessibility/Announcements/InputBindingText.cs" Link="InputBindingText.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Announcements/ButtonNames.cs" Link="ButtonNames.cs" />
     <Compile Include="../../LeAccess/Accessibility/Announcements/ButtonPromptAnnouncer.cs" Link="ButtonPromptAnnouncer.cs" />
     <Compile Include="../../LeAccess/Accessibility/Announcements/PromptAnnouncementTracker.cs" Link="PromptAnnouncementTracker.cs" />
     <Compile Include="../../LeAccess/Accessibility/Announcements/UiVisibility.cs" Link="UiVisibility.cs" />

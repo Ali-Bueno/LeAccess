@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.Exploration;
 using LeAccess.Accessibility.Navigation;
 using LeAccess.I18n;
@@ -8,7 +9,7 @@ using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.Progression;
 
-/// <summary>Speaks level-ups and new passive/skill points, and the level report on Ctrl+L (Square and Triangle carry it on the pad).</summary>
+/// <summary>Speaks level-ups and new passive/skill points, and the level report (the Status command).</summary>
 internal static class ProgressionAccessibility
 {
     // Level-ups and HUD buttons last seconds; a quarter second is prompt and cheap.
@@ -22,7 +23,7 @@ internal static class ProgressionAccessibility
     internal static void Initialize(ConfigFile config)
     {
         _automatic = config.Bind("Progression", "AnnounceChanges", true,
-            "Say the new level, new passive points and skills that can level up. The readouts (Create+Square, Create+Triangle, Ctrl+L) always work.");
+            "Say the new level, new passive points and skills that can level up. The bound readout commands always work.");
         Reset();
     }
 
@@ -38,7 +39,7 @@ internal static class ProgressionAccessibility
             bool gameplayInput = !typing && !otherContentActive && !NavigationAudioState.IsSuspended &&
                 GameplayInputState.OwnsInput();
             bool report = !typing && (gameplayInput || _previousGameplayInput) &&
-                ExplorationInput.Command == ExplorationCommand.Status;
+                ExplorationInput.Command == ModCommand.Status;
             _previousGameplayInput = gameplayInput;
             if (report) Report();
             if (!_automatic.Value) { State.Reset(); return; }

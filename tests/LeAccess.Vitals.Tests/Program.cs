@@ -50,8 +50,7 @@ void Last(string text, bool interrupt, string name)
 try
 {
     Start();
-    Check(config.Get<bool>("AutomaticAnnouncements") && config.Get<bool>("ReportWithControllerView") &&
-        config.Get<KeyCode>("ReportKey") == KeyCode.R, "D2R default automatic and manual controls");
+    Check(config.Get<bool>("AutomaticAnnouncements"), "D2R default automatic announcements");
     Tick(0);
     Check(VitalsProbe.Reads == 1 && ScreenReader.Spoken.Count == 0, "silent first baseline");
     Values(74,74);
@@ -83,12 +82,6 @@ try
     Check(ScreenReader.Spoken.Count == 4,"automatic disabled silent");
     Tick(.71,controller:true);
     Last(Join(T("vitals.health", 4), T("vitals.mana", 4)),true,"manual works automatic off");
-    config.Set("ReportWithControllerView",false);
-    Tick(.72,controller:true);
-    Check(ScreenReader.Spoken.Count == 5,"controller shortcut disabled");
-    config.Set("ReportKey",KeyCode.None);
-    Tick(.73,keyboard:true);
-    Check(ScreenReader.Spoken.Count == 5,"keyboard shortcut disabled");
 
     Start(); Tick(0);
     Values(4,4,2); Tick(.1);
@@ -159,10 +152,6 @@ try
     GameplayInputState.Gameplay = true; NavigationAudioState.IsSuspended = false;
     Tick(.03);
     Check(ScreenReader.Spoken.Count == 1,"menu press never deferred");
-    Start(); Tick(0);
-    GameplayInputState.Gameplay = false; NavigationAudioState.IsSuspended = true;
-    Tick(.01,keyboard:true,ui:true);
-    Check(ScreenReader.Spoken.Count == 0,"keyboard cannot use previous-gameplay menu grace");
     Start(); GameplayInputState.Gameplay = false;
     Tick(0,keyboard:true,controller:true,ui:true);
     Check(ScreenReader.Spoken.Count == 0,"cold menu does not allow manual report");

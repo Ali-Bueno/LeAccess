@@ -18,11 +18,22 @@ internal static class ModMenuCatalog
     internal const string WorldSection = "World object sounds";
     // The group that also holds the master volume.
     internal const string SoundsGroup = "sounds";
+    /// <summary>The group of the command binding pages; ModMenuPages builds it from BindingSet, not from the catalog.</summary>
+    internal const string ControlsGroup = "controls";
 
     internal static readonly SettingSpec MasterVolume = new("MasterVolume", "master_volume", SettingUnit.Percent, 5);
     internal static readonly SettingSpec KindRange = new("", null, SettingUnit.Metres, 1);
     internal static readonly SettingSpec GroupRange = new("LoopRange", "world_loop_range", SettingUnit.Metres, 1,
         ZeroText: "menu.value.game_range");
+
+    /// <summary>The config sections of the binding entries, listed by the Controls pages instead of generic pages.</summary>
+    internal static readonly HashSet<string> ControlsSections = new() { "Controller bindings", "Keyboard bindings" };
+
+    /// <summary>Options the mod still binds only to carry an old value into the binding entries, then removes.</summary>
+    internal static readonly HashSet<string> Retired = new()
+    {
+        "Vitals/ReportKey", "Vitals/ReportWithControllerView", "Mod menu/ControllerShortcut", "Mod menu/OpenKey"
+    };
 
     /// <summary>Sections reached through the sound pages instead of a page of their own.</summary>
     internal static readonly HashSet<string> SoundPageSections = new() { AudioSection, WorldVolumesSection, WorldRangesSection };
@@ -160,8 +171,6 @@ internal static class ModMenuCatalog
                 new("ManaMinimumChange", "vitals_mana_step", SettingUnit.Percent, 5, 0, 50),
                 new("AnnouncePotionCharges", "vitals_potions"),
                 new("AnnounceGoldPickups", "vitals_gold"),
-                new("ReportKey", "vitals_report_key"),
-                new("ReportWithControllerView", "vitals_controller_view"),
             }),
             new("Quests", "quests", new SettingSpec[]
             {
@@ -180,11 +189,6 @@ internal static class ModMenuCatalog
         new("general", new SectionSpec[]
         {
             new("Localization", "language", new SettingSpec[] { new("Language", "language", Choices: Languages) }),
-            new("Mod menu", "mod_menu", new SettingSpec[]
-            {
-                new("ControllerShortcut", "mod_menu_controller"),
-                new("OpenKey", "mod_menu_key"),
-            }),
             new("Updates", "updates", new SettingSpec[] { new("CheckAtStartup", "updates_check", Restart: true) }),
             new("Diagnostics", "diagnostics", new SettingSpec[] { new("ControllerInputLog", "diagnostics_controller_log") }),
         }),

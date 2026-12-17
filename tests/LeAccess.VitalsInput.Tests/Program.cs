@@ -1,3 +1,4 @@
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.Exploration;
 using LeAccess.Accessibility.Navigation;
 using LeAccess.Accessibility.Vitals;
@@ -8,47 +9,29 @@ int checks = 0;
 void Check(bool condition, string label) { checks++; if (!condition) throw new Exception(label); }
 Joystick Reset()
 {
-    VitalsInput.Reset(); Input.Held.Clear(); Input.Down.Clear(); Input.Throw = false; Input.Reads = 0;
+    Input.Held.Clear(); Input.Down.Clear(); Input.Throw = false; Input.Reads = 0;
     LeAccess.Plugin.Log.Warnings.Clear();
-    ExplorationInput.Command = ExplorationCommand.None; GameplayInputState.Owns = false;
+    ExplorationInput.Command = ModCommand.None; GameplayInputState.Owns = false;
     var joystick = new Joystick { Template = new IGamepadTemplate { back = new IControllerTemplateButton() } };
     var list = new Il2CppSystem.Collections.Generic.IList<Joystick>(); list.Items.Add(joystick);
     EpochInputManager.instance = new EpochInputManager
     { rewiredPlayer = new Player { controllers = new Player.ControllerHelper { Joysticks = list } } };
     return joystick;
 }
-var device = Reset(); Input.Down.Add(KeyCode.R);
-Check(VitalsInput.ReportPressed(KeyCode.R, false), "Plain R edge reports vitals");
-Input.Down.Clear(); Input.Held.Add(KeyCode.R);
-Check(!VitalsInput.ReportPressed(KeyCode.R, false), "Holding R does not repeat the command");
-foreach (var modifier in new[] { KeyCode.LeftControl, KeyCode.RightControl, KeyCode.LeftAlt, KeyCode.RightAlt, KeyCode.LeftShift, KeyCode.RightShift })
-{
-    Reset(); Input.Down.Add(KeyCode.R); Input.Held.Add(modifier);
-    Check(!VitalsInput.ReportPressed(KeyCode.R, false), $"{modifier} suppresses plain shortcut");
-}
-device = Reset(); Input.Down.Add(KeyCode.None);
-Check(!VitalsInput.ReportPressed(KeyCode.None, false) && Input.Reads == 0, "None disables keyboard without input reads");
-ExplorationInput.Command = ExplorationCommand.Vitals;
-Check(VitalsInput.ReportPressed(KeyCode.None, true), "Create+Square command reports vitals");
-Check(!VitalsInput.ReportPressed(KeyCode.None, false), "Controller disabled ignores the Create+Square command");
-Check(!VitalsInput.GoldPressed(), "Create+Square does not read gold");
-foreach (var other in new[] { ExplorationCommand.None, ExplorationCommand.Lock, ExplorationCommand.EntryNext, ExplorationCommand.CategoryPrevious,
-    ExplorationCommand.Gold, ExplorationCommand.Status })
+ExplorationInput.Command = ModCommand.Vitals;
+Check(VitalsInput.ReportPressed(), "The vitals command reports vitals");
+Check(!VitalsInput.GoldPressed() && !VitalsInput.MinionsPressed(), "The vitals command does not read gold or minions");
+foreach (var other in new[] { ModCommand.None, ModCommand.ModMenu, ModCommand.Lock, ModCommand.EntryNext, ModCommand.CategoryPrevious,
+    ModCommand.Gold, ModCommand.Status, ModCommand.Minions })
 {
     ExplorationInput.Command = other;
-    Check(!VitalsInput.ReportPressed(KeyCode.None, true), $"{other} does not report vitals");
-    Check(VitalsInput.GoldPressed() == (other == ExplorationCommand.Gold), $"{other} reads gold only for the gold command");
+    Check(!VitalsInput.ReportPressed(), $"{other} does not report vitals");
+    Check(VitalsInput.GoldPressed() == (other == ModCommand.Gold), $"{other} reads gold only for the gold command");
+    Check(VitalsInput.MinionsPressed() == (other == ModCommand.Minions), $"{other} reads minions only for the minion command");
 }
-ExplorationInput.Command = ExplorationCommand.None;
-device = Reset(); device.Template.back.justPressed = true;
-Check(!VitalsInput.ReportPressed(KeyCode.None, true) && device.Reads == 0, "Raw Create press alone no longer reports and VitalsInput reads no hardware");
-device = Reset(); Input.Throw = true; ExplorationInput.Command = ExplorationCommand.Vitals;
-Check(VitalsInput.ReportPressed(KeyCode.R, true) && LeAccess.Plugin.Log.Warnings.Single().Contains("keyboard"),
-    "Keyboard failure is diagnosed independently and cannot disable the controller command");
-Input.Throw = false; VitalsInput.Reset(); LeAccess.Plugin.Log.Warnings.Clear();
-Input.Throw = true; VitalsInput.ReportPressed(KeyCode.R, true); VitalsInput.ReportPressed(KeyCode.R, true);
-Check(LeAccess.Plugin.Log.Warnings.Count == 1, "Keyboard failure is logged once");
-Input.Throw = false; VitalsInput.Reset(); VitalsInput.ReportPressed(KeyCode.R, true);
+ExplorationInput.Command = ModCommand.None;
+var device = Reset(); device.Template.back.justPressed = true;
+Check(!VitalsInput.ReportPressed() && device.Reads == 0 && Input.Reads == 0, "Raw hardware never reports and VitalsInput reads none");
 device = Reset();
 device.Template.rightStick = new IControllerTemplateThumbStick { value = new() { y = 1 } };
 Check(LeAccess.Accessibility.Announcements.MenuDetailInput.ReadRequested(), "Right stick up requests current menu details");
