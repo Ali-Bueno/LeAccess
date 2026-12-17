@@ -200,7 +200,7 @@ Rewired element included, because a trigger is an axis element and the button su
 when it changes (`[Exploration input] right trigger element pad=N element=N`). A pad whose template gives no R2
 element can't have the ability held back, so R2 under the mod button does nothing there except say "Trace lock
 unavailable" (`exploration.trace.lock_unavailable`); the pad gets one warning with the reason (`[Exploration input]
-R2 trace lock unavailable on pad=N: ..`). Ctrl+Numpad 0 is unaffected. `RightTriggerChord` decides it.
+R2 trace lock unavailable on pad=N: ..`). Ctrl+Numpad 0 is unaffected. The `TraceLock` row's unguarded command in `CommandTable.Default` decides it.
 
 Settings: `TraceBeaconGuidance` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
 menu's beacon page, keys `menu.option.beacon_trace_guidance` and `menu.option.beacon_trace_lead`. The beacon's `Volume`

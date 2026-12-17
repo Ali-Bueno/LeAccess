@@ -162,7 +162,7 @@ Code lives in `LeAccess/Accessibility/Exploration/`.
 ## Implemented first version (2026-10-03, not yet heard)
 
 Files in `LeAccess/Accessibility/Exploration/`: `ExplorationInput` + `ExplorationInputLogic`
-(input and suppression ledger), `ExplorationCatalog`, `ExplorationProbe`,
+(input and suppression ledger), `CommandBindings` (the command table), `ExplorationCatalog`, `ExplorationProbe`,
 `ExplorationSeenMemory` (scanner), `ExploredMap` + `ExploredMapRouting` + `ExploredMemory`
 (explored cells, A*), `BeaconState`, `BeaconCueSynthesizer`, `BeaconAudio`,
 `NavMeshWalkability`, `ExplorationBeacon` (beacon), `ExplorationAccessibility` (service,
@@ -196,6 +196,8 @@ run before vitals in `MenuAccessibility.LateUpdate`). Tests: `LeAccess.Explorati
   on a bridge (`unverified_floors` in the beacon status); performance of the 20 Hz map ticks.
 - Not done yet: configurable modifier for pads without Create (8BitDo 2C, Xbox One), saving
   explored ground and seen places to disk, "new place discovered" speech, shrines.
+
+The exploration chords live in one ordered, Rewired- and Unity-free command table (`CommandBindings.cs`, `CommandTable.Default`). Each row binds a command to a pad input (named by position, such as `FaceSouth`) and a keyboard chord (a Unity `KeyCode` name plus exact modifiers). Table order is the precedence: keyboard still beats pad, pad chords still need the mod button held, and the first row whose chord fired wins. `ExplorationInput` reads the hardware into a `PadFrame` of fired inputs (R2 crossing half travel and right-stick flicks are edges like button presses; an R2 on a pad whose trigger element is unknown is flagged unguarded and gives `TraceLockUnavailable`) and the table resolves it. The Vitals key and the mod-menu chord stay outside the table. The controls are unchanged.
 
 ## Saved exploration
 
@@ -504,7 +506,7 @@ ExplorationInput 49 checks, Localization 5720.
 
 ## 2026-10-11, tester report: mod-button layout and breakables
 
-- Layout while the mod button is held (Create; L3 on other pads): Square = life, mana, level and experience percent, potion charges, debuffs (one readout); Triangle = gold, unspent passive points, skills that can take a point, zone; Circle = repeat the selected scanner entry (`ExplorationCommand.RepeatEntry`, `ExplorationCatalog.RepeatSelected`: the same sentence as an entry step with fresh distance and direction, or `exploration.scanner.empty` when nothing is selected), or the route's current stretch while trace speech is active (`TraceGuide.Repeat`); R2 = guide to the selected entry by route trace, again cancels (`ExplorationCommand.TraceLock`, `TraceGuide.Decide`, see [route-trace.md](route-trace.md)); Cross = beacon lock. Keyboard: R = Square's readout, Ctrl+G = Triangle's, Ctrl+L = level and progress (unchanged `ProgressionState.StatusText`), Ctrl+Numpad 5 = repeat entry, Ctrl+Numpad 0 = trace lock (R2). The button-to-command map is `FaceButtonCommand.For`. Readouts: [vitals-api.md](vitals-api.md#2026-10-11-tester-report-life-and-mana-announcements-and-the-new-readouts).
+- Layout while the mod button is held (Create; L3 on other pads): Square = life, mana, level and experience percent, potion charges, debuffs (one readout); Triangle = gold, unspent passive points, skills that can take a point, zone; Circle = repeat the selected scanner entry (`ExplorationCommand.RepeatEntry`, `ExplorationCatalog.RepeatSelected`: the same sentence as an entry step with fresh distance and direction, or `exploration.scanner.empty` when nothing is selected), or the route's current stretch while trace speech is active (`TraceGuide.Repeat`); R2 = guide to the selected entry by route trace, again cancels (`ExplorationCommand.TraceLock`, `TraceGuide.Decide`, see [route-trace.md](route-trace.md)); Cross = beacon lock. Keyboard: R = Square's readout, Ctrl+G = Triangle's, Ctrl+L = level and progress (unchanged `ProgressionState.StatusText`), Ctrl+Numpad 5 = repeat entry, Ctrl+Numpad 0 = trace lock (R2). The button-to-command map is `CommandTable.Default` (see below). Readouts: [vitals-api.md](vitals-api.md#2026-10-11-tester-report-life-and-mana-announcements-and-the-new-readouts).
 - Breakables: scanner category "breakables" (`ExplorationCategory.Breakable = 15`, after objects and before items; listed on screen or when seen, like items; `exploration.category.breakable`). Source: the actors the game files under `Alignment.ID.Barrel` in `ActorManager.visuals` (online) or `.actors` (offline), the registry the hostile walk already uses, so there is no scene search and no new patch (`BreakableProbe`). A dead or invalid actor drops out; name = the game's display name (`NearestEnemyProbe.ReadName`/`ReadOfflineName`) else `exploration.breakable`. Other game members found and not used: `Barrel` (registers in `ItemCleanup.barrels`, arena-oriented), `JN3D_breakable.broken`, `TriggerBreakableOnDeath`.
 - Log lines: `[Exploration] breakables: N (standing M)` when the count changes; `breakables=N` in the 10 s `[Exploration] scene=...` status.
 - Unverified live: that crates and pots are also in the Barrel alignment group (if not, only barrels are listed and a second source such as `JN3D_breakable` is needed), their display names, and that broken props leave the group at once.

@@ -23,8 +23,8 @@ internal static class ExplorationInput
 
     private struct Reading
     {
-        internal bool Modifier, Vitals, Lock, Gold, Repeat, Stretch, StretchUnavailable, Minions, LeftStickPad, PlayStationPad;
-        internal ExplorationCommand Flick;
+        internal bool Modifier, LeftStickPad, PlayStationPad;
+        internal PadFrame Frame;
         internal string Signature;
     }
 
@@ -39,6 +39,8 @@ internal static class ExplorationInput
     private static readonly BindingSuppression<Suppressed> Ledger = new();
     private static bool _previousModifier, _active, _minionLogged;
     private static string _suppressionSignature;
+    // Each binding's key parsed once at Initialize, aligned with CommandTable.Default.Bindings (null = unbound).
+    private static KeyCode?[] _keys = Array.Empty<KeyCode?>();
     // Each pad's own element behind the template's R2 (-1 when unknown), by joystick id; logged when it changes.
     private static readonly System.Collections.Generic.Dictionary<int, int> TriggerElements = new();
     private static string _controllerFailure, _suppressionFailure, _keyboardFailure;
@@ -59,6 +61,20 @@ internal static class ExplorationInput
         _previousModifier = _active = false;
         _controllerFailure = _suppressionFailure = _keyboardFailure = null;
         TriggerElements.Clear();
+        ParseKeys();
+    }
+
+    private static void ParseKeys()
+    {
+        var bindings = CommandTable.Default.Bindings;
+        _keys = new KeyCode?[bindings.Count];
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            string name = bindings[i].Key.Key;
+            if (name is null) continue;
+            if (Enum.TryParse(name, out KeyCode code)) _keys[i] = code;
+            else Plugin.Log.LogWarning($"[Exploration input] unknown key '{name}' for {bindings[i].Command}; left unbound");
+        }
     }
 
     internal static void Update(bool gameplay)
@@ -100,11 +116,8 @@ internal static class ExplorationInput
             if (_active) BlockMinionCommand();
 
             var command = KeyboardCommand();
-            if (command == ExplorationCommand.None && _active)
-                command = FaceButtonCommand.For(reading.Vitals, reading.Lock, reading.Gold, reading.Repeat, reading.Stretch,
-                    reading.StretchUnavailable);
-            if (command == ExplorationCommand.None && _active && reading.Minions) command = ExplorationCommand.Minions;
-            Command = command != ExplorationCommand.None ? command : ScannerGate.Controller(_active, reading.Flick);
+            if (command == ExplorationCommand.None) command = CommandTable.Default.ResolvePad(reading.Frame, _active);
+            Command = command;
         }
         catch (Exception ex)
         {
@@ -132,6 +145,7 @@ internal static class ExplorationInput
     private static Reading ReadControllers(bool stick, bool modifier, bool leftStickOnOtherPads)
     {
         var reading = new Reading { Signature = "" };
+        bool flicked = false;
         if (!stick && !modifier) return reading;
         var player = CurrentPlayer();
         var joysticks = player?.controllers?.Joysticks;
@@ -157,34 +171,57 @@ internal static class ExplorationInput
                     button = leftStick is null || leftStick.WasCollected ? null : leftStick.press;
                 }
                 if (button is not null && !button.WasCollected && button.value) reading.Modifier = true;
-                var square = template.actionTopRow1;
-                if (square is not null && !square.WasCollected && square.justPressed) reading.Vitals = true;
-                var cross = template.actionBottomRow1;
-                if (cross is not null && !cross.WasCollected && cross.justPressed) reading.Lock = true;
-                var triangle = template.actionTopRow2;
-                if (triangle is not null && !triangle.WasCollected && triangle.justPressed) reading.Gold = true;
-                var circle = template.actionBottomRow2;
-                if (circle is not null && !circle.WasCollected && circle.justPressed) reading.Repeat = true;
+                var frame = reading.Frame;
+                foreach (var input in ButtonInputs)
+                    if (JustPressed(template, input)) frame.Press(input);
                 var trigger = template.rightShoulder2;
                 if (trigger is not null && !trigger.WasCollected && trigger.value >= TriggerPull && trigger.valuePrev < TriggerPull)
                 {
-                    var chord = RightTriggerChord.For(true, TriggerElement(joystick, refresh: false));
-                    reading.Stretch |= chord == ExplorationCommand.TraceLock;
-                    reading.StretchUnavailable |= chord == ExplorationCommand.TraceLockUnavailable;
+                    if (TriggerElement(joystick, refresh: false) >= 0) frame.Press(PadInput.RightTrigger);
+                    else frame.PressUnguarded(PadInput.RightTrigger);
                 }
-                var shoulder = template.rightShoulder1;
-                if (shoulder is not null && !shoulder.WasCollected && shoulder.justPressed) reading.Minions = true;
+                reading.Frame = frame;
             }
-            if (stick && reading.Flick == ExplorationCommand.None)
+            if (stick && !flicked)
             {
                 var rightStick = template.rightStick;
                 if (rightStick is null || rightStick.WasCollected) continue;
                 var value = rightStick.value;
                 var previous = rightStick.valuePrev;
-                reading.Flick = StickFlick.Detect(value.x, value.y, previous.x, previous.y);
+                var flick = StickFlick.Detect(value.x, value.y, previous.x, previous.y);
+                if (flick != FlickDirection.None)
+                {
+                    flicked = true;
+                    reading.Frame.Press(flick switch
+                    {
+                        FlickDirection.Up => PadInput.RightStickUp,
+                        FlickDirection.Down => PadInput.RightStickDown,
+                        FlickDirection.Left => PadInput.RightStickLeft,
+                        _ => PadInput.RightStickRight
+                    });
+                }
             }
         }
         return reading;
+    }
+
+    private static readonly PadInput[] ButtonInputs =
+    {
+        PadInput.FaceWest, PadInput.FaceSouth, PadInput.FaceNorth, PadInput.FaceEast, PadInput.RightShoulder
+    };
+
+    private static bool JustPressed(IGamepadTemplate template, PadInput input)
+    {
+        var button = input switch
+        {
+            PadInput.FaceWest => template.actionTopRow1,
+            PadInput.FaceSouth => template.actionBottomRow1,
+            PadInput.FaceNorth => template.actionTopRow2,
+            PadInput.FaceEast => template.actionBottomRow2,
+            PadInput.RightShoulder => template.rightShoulder1,
+            _ => null
+        };
+        return button is not null && !button.WasCollected && button.justPressed;
     }
 
     private static Player CurrentPlayer()
@@ -310,19 +347,11 @@ internal static class ExplorationInput
     {
         try
         {
-            if (!(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) ||
-                Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt) ||
-                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) return ExplorationCommand.None;
-            if (Input.GetKeyDown(KeyCode.Keypad8)) return ExplorationCommand.CategoryPrevious;
-            if (Input.GetKeyDown(KeyCode.Keypad2)) return ExplorationCommand.CategoryNext;
-            if (Input.GetKeyDown(KeyCode.Keypad4)) return ExplorationCommand.EntryPrevious;
-            if (Input.GetKeyDown(KeyCode.Keypad6)) return ExplorationCommand.EntryNext;
-            if (Input.GetKeyDown(KeyCode.Keypad5)) return ExplorationCommand.RepeatEntry;
-            if (Input.GetKeyDown(KeyCode.Keypad0)) return ExplorationCommand.TraceLock;
-            if (Input.GetKeyDown(KeyCode.B)) return ExplorationCommand.Lock;
-            if (Input.GetKeyDown(KeyCode.G)) return ExplorationCommand.Gold;
-            if (Input.GetKeyDown(KeyCode.L)) return ExplorationCommand.Status;
-            if (Input.GetKeyDown(KeyCode.M)) return ExplorationCommand.Minions;
+            var held = KeyMods.None;
+            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) held |= KeyMods.Ctrl;
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) held |= KeyMods.Shift;
+            if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) held |= KeyMods.Alt;
+            return CommandTable.Default.ResolveKeyboard(i => _keys[i] is { } key && Input.GetKeyDown(key), held);
         }
         catch (Exception ex) { ReportFailure("Exploration keyboard", ex, ref _keyboardFailure); }
         return ExplorationCommand.None;
