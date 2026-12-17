@@ -27,10 +27,29 @@ menu del mod, seccion General, pagina Actualizaciones.
 
 MENU DEL MOD
 Esta dividido en secciones: Sonidos, Exploracion, Avisos de voz, Menus y
-pantallas, y General. Cada pagina de Sonidos tiene juntos su volumen, sus
+pantallas, Controles y General. Cada pagina de Sonidos tiene juntos su volumen, sus
 opciones y entradas "Escuchar" que reproducen cada sonido. Los sonidos de
 enemigos, personajes, objetos y la baliza tienen velocidad de repeticion
 (50 a 300 por ciento); los bucles continuos no cambian.
+
+CONTROLES (REASIGNAR ATAJOS)
+En el menu del mod, el grupo Controles tiene una pagina Mando y otra Teclado con
+cada comando del mod (el propio menu, el escaner, repetir, guiado, trazado de
+ruta, y los informes de vida y mana, oro, nivel y esbirros) y su boton o tecla
+actual, o "sin asignar". Cruz (Intro en el teclado) sobre un comando espera
+hasta 5 segundos: pulsa el boton nuevo, o la tecla con las teclas Control,
+Mayus y Alt que quieras mantener. Escape, el boton del mod o el tiempo agotado
+cancelan. Cuadrado (P) borra el atajo y Triangulo (Supr) restaura el
+predeterminado. Si otro comando del mismo dispositivo tenia ese atajo, se lo
+quita y el menu lo dice. El boton del mod (Create, o L3 en otros mandos) y Atras
+o View no se pueden asignar; L3 solo cuando la opcion "L3 como boton del mod"
+esta desactivada. Los gestos del stick derecho solo funcionan con el escaner del
+stick derecho activado. El atajo de teclado del propio menu se puede cambiar,
+pero no borrar. Los atajos se guardan en las secciones [Controller bindings] y
+[Keyboard bindings] de BepInEx/config/LeAccess.cfg; las opciones antiguas
+Vitals.ReportKey, Vitals.ReportWithControllerView, Mod menu.OpenKey y
+Mod menu.ControllerShortcut ya no existen y sus valores se trasladan solos al
+primer inicio.
 
 PRIMER INICIO
 La primera ejecucion puede tardar varios minutos mientras BepInEx genera sus

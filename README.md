@@ -178,6 +178,8 @@ everything else.
 
 ### The mod button (hold it)
 
+These are the defaults; every command here can be rebound in the Controls group of the settings menu (see "Rebinding commands").
+
 | Button | Description |
 |---|---|
 | Right stick up / down | Previous / next scanner category (says the category and its nearest entry) |
@@ -237,9 +239,11 @@ affix, its tier and your shards; right stick up adds the preview and forging pot
 
 ### Keyboard
 
+These are the defaults; every one can be changed in the Controls group of the settings menu (see "Rebinding commands").
+
 | Key | Description |
 |---|---|
-| R | Life, mana, level and experience, potions and debuffs (configurable, `Vitals.ReportKey`) |
+| R | Life, mana, level and experience, potions and debuffs |
 | Ctrl+G | Gold, passive points, skills and the zone |
 | Ctrl+L | Level and progress |
 | Ctrl+M | Next minion's life |
@@ -248,12 +252,12 @@ affix, its tier and your shards; right stick up adds the preview and forging pot
 | Ctrl+Numpad 5 | Repeat the selected scanner entry, or the route's current stretch while tracing |
 | Ctrl+Numpad 0 | Guide to the selected entry by route trace; again cancels |
 | Ctrl+B | Start or cancel the beacon |
-| Ctrl+F1 | Open or close the settings menu (configurable, `Mod menu.OpenKey`) |
+| Ctrl+F1 | Open or close the settings menu |
 
 ### Settings menu
 
 Every mod option, with a glossary of the mod's sounds. It opens anywhere, from the main menu to gameplay, with L1 while
-Create or L3 is held (Ctrl+F1 on the keyboard); the same chord closes it. While it is open the game gets no input but
+Create or L3 is held (Ctrl+F1 on the keyboard); the same chord closes it. Both chords can be changed (see "Rebinding commands"). While it is open the game gets no input but
 keeps running, so open it somewhere safe. Changes are saved at once.
 
 | Button | Keyboard | Description |
@@ -267,11 +271,36 @@ keeps running, so open it somewhere safe. Changes are saved at once.
 | Right stick up | I | What the option does, its default and its range |
 | Options | | Close |
 
-The first page has five sections: **Sounds**, **Exploration**, **Announcements**, **Menus and screens** and **General**.
+The first page has six sections: **Sounds**, **Exploration**, **Announcements**, **Menus and screens**, **Controls** and **General**.
 Sounds starts with the master volume, then one page per kind of sound (wall radar, wall tones, objects, enemies, NPCs,
 beacon, low life). Each of those pages has its volume, its repeat speed where the sound repeats, its other options, and
 then "Listen" entries: Cross plays the sound. The object sounds page also has **Volume of each object** and **Sound
 distances** (how far each kind of object carries; 0 follows the object distance).
+
+### Rebinding commands
+
+The **Controls** group has a **Controller** page and a **Keyboard** page. Each lists every mod command (the settings menu
+itself, the scanner's category and entry moves, repeat, beacon lock, route trace, and the life and mana, gold, level and
+minion reports) with its current button or key, or "unbound". The tables above are the defaults.
+
+- Cross (Enter on the keyboard) on a command says to press the new input and waits five seconds. Press the button, or
+  the key with any Ctrl, Shift and Alt you want held, and it is bound. Escape, the mod button or the timeout cancels.
+  On the Controller page, face buttons, shoulders, triggers, the D-pad, the right stick directions, R3 and Start can be
+  bound; the right stick directions only work while the right stick scanner is on.
+- Square (P on the keyboard) clears the binding; Triangle (Delete) restores the default.
+- A chord already used by another command on the same device moves to the one you are binding, and the menu says which
+  command is now unbound.
+- The mod button (Create on PlayStation pads, L3 on others by default) cannot be bound, because the commands are chords
+  with it and the game's own buttons are paused under it. On other pads Back or View is never bindable either, and L3
+  becomes bindable only when "L3 as the mod button" is off.
+- The keyboard shortcut for the settings menu can be changed but never cleared, and no other command can take it, so
+  the menu always stays reachable.
+
+Bindings are saved in the `[Controller bindings]` and `[Keyboard bindings]` sections of `LeAccess.cfg`, one entry per
+command, with the value `default`, `none`, a pad position such as `FaceSouth` or `RightStickUp`, or a key chord such as
+`Ctrl+B`. The old `Vitals.ReportKey`, `Vitals.ReportWithControllerView`, `Mod menu.OpenKey` and
+`Mod menu.ControllerShortcut` options no longer exist; their values are carried into the new entries the first time
+you start the game.
 
 ## Configuration
 
