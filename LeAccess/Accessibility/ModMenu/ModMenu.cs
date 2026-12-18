@@ -20,6 +20,7 @@ internal static class ModMenu
     private static double _captureDeadline;
     private static string _language, _failure;
     private static int _heldBackBefore;
+    private static readonly MenuReleaseGate ReleaseGate = new();
 
     internal static bool IsOpen => _navigator is not null;
 
@@ -48,6 +49,8 @@ internal static class ModMenu
             if (chord) { Close(); return; }
             if (_language != ModText.Language) Rebuild();
             if (_capturing is not null) { Capture(leftStick); return; }
+            // After a capture the button or key just bound may still be down; it must not also move the cursor.
+            if (ReleaseGate.Blocks(Time.unscaledTimeAsDouble, ModMenuInput.AnyCommandInputHeld)) return;
             var command = ModMenuInput.ReadCommand(Time.unscaledTimeAsDouble);
             if (command == MenuCommand.None) return;
             var reply = _navigator.Handle(command);
@@ -92,6 +95,7 @@ internal static class ModMenu
     {
         _navigator = null;
         _capturing = null;
+        ReleaseGate.Clear();
         InputBlock.Close();
         SoundPreview.Stop();
         ScreenReader.MenuOwnsSpeech = false;
@@ -133,6 +137,8 @@ internal static class ModMenu
         if (step == CaptureStep.Wait) return;
         var item = _capturing;
         _capturing = null;
+        ReleaseGate.Arm(Time.unscaledTimeAsDouble);
+        ModMenuInput.Reset();
         Say((step == CaptureStep.Bind ? item.Bind(token) : item.Cancelled()).Speech);
     }
 

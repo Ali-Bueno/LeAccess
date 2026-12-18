@@ -255,6 +255,22 @@ plain.Handle(MenuCommand.Preview);
 Equal(1, Plain.Pressed, "Alternate on an ordinary entry still previews");
 Equal(null, plain.Handle(MenuCommand.Reset).Speech, "Restore on an entry with no default says nothing");
 
+// After a capture the menu ignores commands until inputs are up, and never for longer than the cap.
+{
+    var gate = new MenuReleaseGate();
+    Check(!gate.Blocks(0, () => true), "an unarmed gate never blocks");
+    gate.Arm(10);
+    Check(gate.Blocks(10.1, () => true), "a held input blocks");
+    Check(gate.Blocks(10.5, () => true), "still held, still blocked");
+    Check(!gate.Blocks(10.6, () => false), "released input opens the gate");
+    Check(!gate.Blocks(10.7, () => true), "the gate stays open once released");
+    gate.Arm(20);
+    Check(!gate.Blocks(20 + MenuReleaseGate.MaxSeconds, () => true), "a stuck input cannot block past the cap");
+    gate.Arm(30);
+    gate.Clear();
+    Check(!gate.Blocks(30.1, () => true), "Clear disarms the gate");
+}
+
 Console.WriteLine($"ModMenu tests passed: {checks} checks");
 
 sealed class Plain : MenuItem

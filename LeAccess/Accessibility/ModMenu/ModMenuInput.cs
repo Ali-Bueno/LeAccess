@@ -39,14 +39,16 @@ internal static class ModMenuInput
             var template = joystick.GetTemplate<IGamepadTemplate>();
             if (template is null || template.WasCollected) continue;
             var own = PadTemplateReader.Modifier(joystick, leftStickOnOtherPads);
-            // L3 also opens the menu chord on pads where Create is the mod button.
-            bool modifier = PadTemplateReader.Down(template, PadInput.LeftStickPress) || own == PadInput.Back && PadTemplateReader.Down(template, PadInput.Back);
-            if (!modifier) continue;
+            // L3 also opens the menu chord on pads where Create is the mod button, while nothing is bound to L3.
+            var modifier = MenuChordRule.Modifier(own, PadTemplateReader.Down(template, own),
+                PadTemplateReader.Down(template, PadInput.LeftStickPress), table);
+            if (modifier == PadInput.None) continue;
             anyModifier = true;
             MenuChordGuard.Hold(player, joystick, template, bound);
             var frame = new PadFrame();
             PadTemplateReader.Pressed(template, ref frame, true);
             frame.Clear(own);
+            frame.Clear(modifier);
             if (table.ResolvePad(frame, true).Command == ModCommand.ModMenu) pressed = true;
         }
         if (!anyModifier) MenuChordGuard.ReleaseWhenUp();
@@ -71,6 +73,31 @@ internal static class ModMenuInput
     }
 
     internal static void Reset() => _heldDirection = MenuCommand.None;
+
+    /// <summary>Whether any key or pad input that ReadCommand looks at is still down.</summary>
+    internal static bool AnyCommandInputHeld()
+    {
+        foreach (var key in CommandKeys)
+            if (Input.GetKey(key)) return true;
+        return AnyPad(template =>
+            Held(template.actionBottomRow1) || Held(template.actionBottomRow2) || Held(template.actionTopRow1) ||
+            Held(template.actionTopRow2) || Held(template.start) || PadDirection(template) != MenuCommand.None ||
+            RightStickPushed(template));
+    }
+
+    private static readonly KeyCode[] CommandKeys =
+    {
+        KeyCode.Return, KeyCode.KeypadEnter, KeyCode.Space, KeyCode.Escape, KeyCode.Backspace, KeyCode.Delete, KeyCode.P,
+        KeyCode.I, KeyCode.Home, KeyCode.End, KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.LeftArrow, KeyCode.RightArrow
+    };
+
+    private static bool RightStickPushed(IGamepadTemplate template)
+    {
+        var stick = template.rightStick;
+        if (stick is null || stick.WasCollected) return false;
+        var value = stick.value;
+        return Math.Max(Math.Abs(value.x), Math.Abs(value.y)) >= MenuDetailInput.PushThreshold;
+    }
 
     /// <summary>The family of the first connected pad, for button names; PlayStation names with no pad.</summary>
     internal static PadFamily PadFamilyNow()

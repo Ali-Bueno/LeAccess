@@ -59,6 +59,8 @@ internal static class ModBindings
         if (Set is null) return;
         Set.PadExcluded = input => PadCapture.IsExcluded(input, leftStickOnOtherPads.Value);
         Set.Load();
+        // A change from the mod menu or a config editor applies at once: the exclusion moves and bindings are resolved again.
+        leftStickOnOtherPads.SettingChanged += (_, _) => Set.Load();
     }
 
     // The options this system replaced move into the new entries once, then leave the file.

@@ -13,5 +13,6 @@
     <Compile Include="../../LeAccess/Accessibility/Controls/BindingText.cs" Link="BindingText.cs" />
     <Compile Include="../../LeAccess/Accessibility/Controls/BindingSet.cs" Link="BindingSet.cs" />
     <Compile Include="../../LeAccess/Accessibility/Controls/PadCapture.cs" Link="PadCapture.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/MenuChordRule.cs" Link="MenuChordRule.cs" />
   </ItemGroup>
 </Project>

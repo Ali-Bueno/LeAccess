@@ -313,6 +313,34 @@ Check(TraceGuide.Repeat(true, T, false) == RepeatChoice.Stretch, "Circle in trac
 Check(TraceGuide.Repeat(true, B, true) == RepeatChoice.Stretch, "Circle in beacon mode with TraceBeaconGuidance repeats the stretch");
 Check(TraceGuide.Repeat(true, B, false) == RepeatChoice.Entry, "Circle in beacon mode without tracing repeats the entry");
 
+// The menu chord's modifier: own mod button first, loose L3 only while nothing is bound to L3.
+{
+    var defaults = CommandTable.Default;
+    Check(MenuChordRule.Modifier(PadInput.Back, true, false, defaults) == PadInput.Back, "own mod button is the modifier");
+    Check(MenuChordRule.Modifier(PadInput.Back, false, true, defaults) == PadInput.LeftStickPress, "loose L3 is the modifier with default bindings (DualSense L3+L1)");
+    Check(MenuChordRule.Modifier(PadInput.Back, false, false, defaults) == PadInput.None, "no modifier when nothing is down");
+    var onL3 = new MemoryStore();
+    onL3.Values[(ModCommand.ModMenu, BindingDevice.Pad)] = "LeftStickPress";
+    var bound = new BindingSet(onL3, CommandTable.Default, _ => { });
+    bound.PadExcluded = input => PadCapture.IsExcluded(input, false);
+    bound.Load();
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "L3 binds when the option is off");
+    Check(MenuChordRule.Modifier(PadInput.Back, false, true, bound.Current) == PadInput.None, "a lone L3 is not a modifier while L3 is bound");
+    var frame = new PadFrame();
+    var modifier = MenuChordRule.Modifier(PadInput.Back, false, true, bound.Current);
+    Check(modifier == PadInput.None && bound.Current.ResolvePad(frame, false).Command == ModCommand.None, "a lone L3 click does not open the menu");
+    Check(MenuChordRule.Modifier(PadInput.Back, true, true, bound.Current) == PadInput.Back, "Create held with L3 bound: Create stays the modifier");
+    // Turning the option on after the fact: re-loading drops the L3 binding from the live table.
+    bound.PadExcluded = input => PadCapture.IsExcluded(input, true);
+    bound.Load();
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.None, "turning the option on unbinds L3 at once");
+    Check(MenuChordRule.Modifier(PadInput.LeftStickPress, true, true, bound.Current) == PadInput.LeftStickPress, "own L3 modifier with the option on");
+    // Turning it back off restores the stored binding.
+    bound.PadExcluded = input => PadCapture.IsExcluded(input, false);
+    bound.Load();
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "turning the option off restores the stored L3 binding");
+}
+
 Console.WriteLine($"Exploration input tests passed: {checks} checks.");
 
 sealed class MemoryStore : IBindingStore

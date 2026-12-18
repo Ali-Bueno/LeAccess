@@ -42,7 +42,14 @@ keyboard `ModMenu` entry that ends up none is reset to its default.
   mod button does. This keeps a binding from ever sitting on the pad's own modifier (`PadCapture.IsExcluded`).
   `ModBindings.UseModifierOption` hands the option to the set when `ExplorationInput` binds it. Start is allowed;
   R3 is allowed though no default uses it.
-- The extra L3 modifier of the settings menu chord on pads where Create is the mod button is kept as it was.
+- The extra L3 modifier of the settings menu chord on pads where Create is the mod button (DualSense L3+L1) applies only
+  while no command is bound to L3, and L3 is cleared from the frame when it is the modifier, so it is never both the
+  modifier and a chord input (`MenuChordRule`). A lone L3 click never opens the menu.
+- Changing `Exploration/LeftStickOnOtherPads` applies at once: `ModBindings` re-resolves the bindings on
+  `SettingChanged`, so a stored L3 binding goes inactive when the option turns on and returns when it turns off.
+- After a capture ends (bound, cancelled or timed out) the menu ignores its commands until the keys and pad inputs it
+  reads are released, for at most two seconds (`MenuReleaseGate`), so the bound D-pad direction or arrow does not move
+  the cursor and cut off the confirmation.
 - A pad's own mod button is never reported as a command press (`ExplorationInput` clears it from the frame).
 - Right-stick directions need `Exploration/ControllerScanner` on, as the scanner did.
 - The game's own buttons are held back under the mod button as before: every button element, and now both trigger axes
