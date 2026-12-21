@@ -76,7 +76,7 @@ internal static class ExplorationBeacon
             new ConfigDescription("Audio buffer duration. Larger values give playback more tolerance for scheduling delays. Restart the game after changing this.",
                 new AcceptableValueRange<int>(MinimumAudioBufferMilliseconds, MaximumAudioBufferMilliseconds)));
         _traceBeacon = config.Bind(ConfigSection, "TraceBeaconGuidance", false,
-            "Also speak the route one stretch at a time, with the turn countdown, while the beacon guides you (Cross). Guidance started with the mod button and R2 always does, and then the beacon's pings stay off.");
+            "Also speak the route one stretch at a time, with the turn countdown, while the beacon guides you. Guidance started with the trace lock command always does, and then the beacon's pings stay off.");
         _traceLead = config.Bind(ConfigSection, "TraceSpeechLead", 0, new ConfigDescription(
             "How many steps before a corner the route trace speaks the next stretch; 0 speaks it at the corner.",
             new AcceptableValueRange<int>(0, RouteTrace.MaxLeadSteps)));
@@ -112,7 +112,7 @@ internal static class ExplorationBeacon
 
     // Returns the sentence to speak: locked with its reach word or the way it takes, cancelled (same key) or refused.
     // Without an explored route the preferred way (an opening's key) is taken when it is listed.
-    // In trace mode (R2) a lock speaks nothing here (null; the caller speaks the first stretch), a refusal says
+    // In trace mode (the trace lock command) a lock speaks nothing here (null; the caller speaks the first stretch), a refusal says
     // "No route", and the same key never cancels (the caller cancels).
     internal static string Lock(ExplorationTarget target, string preferredWay = null, GuidanceMode mode = GuidanceMode.Beacon)
     {
@@ -164,7 +164,7 @@ internal static class ExplorationBeacon
         }
     }
 
-    /// <summary>The held lock becomes trace mode (R2 on the entry Cross locked): trace speech and countdown, no pings.</summary>
+    /// <summary>The held lock becomes trace mode (the trace lock command on the entry the beacon lock took): trace speech and countdown, no pings.</summary>
     internal static void SwitchToTrace()
     {
         if (State.LockedKey == null || _mode == GuidanceMode.Trace) return;
@@ -409,7 +409,7 @@ internal static class ExplorationBeacon
 
     /// <summary>
     /// The route's current stretch and its steps left, straightened on demand whether or not the trace is on. As the
-    /// answer to an R2 start (traceStart), a stretch it says is not spoken again by the trace's start.
+    /// answer to a trace lock start (traceStart), a stretch it says is not spoken again by the trace's start.
     /// </summary>
     internal static string StretchNow(NVector3 player, NVector3 forward, NVector3 right, float stepLength,
         bool traceStart = false)

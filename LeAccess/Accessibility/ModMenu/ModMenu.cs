@@ -1,6 +1,7 @@
 using System;
 using BepInEx.Configuration;
 using LeAccess.Accessibility.Audio;
+using LeAccess.Accessibility.Controls;
 using LeAccess.I18n;
 using UnityEngine;
 
@@ -10,23 +11,22 @@ namespace LeAccess.Accessibility.ModMenu;
 internal static class ModMenu
 {
     private static ConfigFile _config;
-    private static ConfigEntry<bool> _controller;
-    private static ConfigEntry<KeyCode> _openKey;
     private static ConfigEntryBase _leftStickOnOtherPads;
     private static MenuNavigator _navigator;
-    private static KeyItem _capturing;
+    // Cross on a binding waits for the next button or key; it gives up after this many seconds.
+    private const double CaptureSeconds = 5;
+    private static BindingItem _capturing;
+    private static MenuCapture _captureKind;
+    private static double _captureDeadline;
     private static string _language, _failure;
     private static int _heldBackBefore;
+    private static readonly MenuReleaseGate ReleaseGate = new();
 
     internal static bool IsOpen => _navigator is not null;
 
     internal static void Initialize(ConfigFile config)
     {
         _config = config;
-        _controller = config.Bind("Mod menu", "ControllerShortcut", true,
-            "Open the mod settings menu with L1 while Create, L3 or the mod button is held; the same chord closes it.");
-        _openKey = config.Bind("Mod menu", "OpenKey", KeyCode.F1,
-            "Keyboard key that opens and closes the mod settings menu together with Ctrl.");
     }
 
     /// <summary>Runs first each frame, so other speech this frame already sees whether the menu is open.</summary>
@@ -37,7 +37,8 @@ internal static class ModMenu
         {
             _leftStickOnOtherPads ??= ModMenuPages.Find(_config, "Exploration", "LeftStickOnOtherPads");
             bool leftStick = _leftStickOnOtherPads?.BoxedValue is not bool value || value;
-            bool chord = ModMenuInput.ChordPressed(_controller.Value, _openKey.Value, leftStick);
+            // The guard inside runs every frame; while a binding is being captured the chord means nothing.
+            bool chord = ModMenuInput.ChordPressed(ModBindings.Set.Current, leftStick) && _capturing is null;
             if (!IsOpen)
             {
                 InputBlock.EndWhenIdle();
@@ -47,12 +48,19 @@ internal static class ModMenu
             InputBlock.Hold();
             if (chord) { Close(); return; }
             if (_language != ModText.Language) Rebuild();
-            if (_capturing is not null) { Capture(); return; }
+            if (_capturing is not null) { Capture(leftStick); return; }
+            // After a capture the button or key just bound may still be down; it must not also move the cursor.
+            if (ReleaseGate.Blocks(Time.unscaledTimeAsDouble, ModMenuInput.AnyCommandInputHeld)) return;
             var command = ModMenuInput.ReadCommand(Time.unscaledTimeAsDouble);
             if (command == MenuCommand.None) return;
             var reply = _navigator.Handle(command);
             if (reply.Close) { Close(); return; }
-            if (reply.CaptureKey) _capturing = _navigator.Current as KeyItem;
+            if (reply.Capture != MenuCapture.None && _navigator.Current is BindingItem binding)
+            {
+                _capturing = binding;
+                _captureKind = reply.Capture;
+                _captureDeadline = Time.unscaledTimeAsDouble + CaptureSeconds;
+            }
             Say(reply.Speech);
         }
         catch (Exception ex)
@@ -67,7 +75,7 @@ internal static class ModMenu
     {
         if (IsOpen) Close();
         InputBlock.End();
-        ShoulderGuard.Release();
+        MenuChordGuard.Release();
         _config = null;
     }
 
@@ -87,6 +95,7 @@ internal static class ModMenu
     {
         _navigator = null;
         _capturing = null;
+        ReleaseGate.Clear();
         InputBlock.Close();
         SoundPreview.Stop();
         ScreenReader.MenuOwnsSpeech = false;
@@ -95,7 +104,8 @@ internal static class ModMenu
     }
 
     private static MenuPage Build() =>
-        ModMenuPages.Build(_config, () => new MenuReply(null, Close: true), section => ModMenuSoundPages.Extras(_config, section));
+        ModMenuPages.Build(_config, () => new MenuReply(null, Close: true), section => ModMenuSoundPages.Extras(_config, section),
+            ControlsPages.Build(ModBindings.Set, ModMenuInput.PadFamilyNow));
 
     // A language change rebuilds the labels and keeps the cursor where it was.
     private static void Rebuild()
@@ -106,13 +116,30 @@ internal static class ModMenu
         _language = ModText.Language;
     }
 
-    private static void Capture()
+    // Escape, a mod button press or the timeout cancel; otherwise the first button or key chord is bound.
+    private static void Capture(bool leftStickOnOtherPads)
     {
-        if (!ModMenuInput.TryReadKey(out var key)) return;
+        var step = CaptureStep.Wait;
+        string token = null;
+        if (Time.unscaledTimeAsDouble >= _captureDeadline) step = CaptureStep.Cancel;
+        else if (_captureKind == MenuCapture.PadButton)
+        {
+            bool escape = Input.GetKeyDown(KeyCode.Escape);
+            var (padStep, input) = ModMenuInput.ReadPadCapture(leftStickOnOtherPads);
+            step = escape ? CaptureStep.Cancel : padStep;
+            if (step == CaptureStep.Bind) token = BindingText.FormatPad(input);
+        }
+        else
+        {
+            step = ModMenuInput.ReadKeyCapture(leftStickOnOtherPads, out var chord);
+            if (step == CaptureStep.Bind) token = BindingText.FormatKey(chord);
+        }
+        if (step == CaptureStep.Wait) return;
         var item = _capturing;
         _capturing = null;
-        if (key != KeyCode.None) item.Set(key);
-        Say(key == KeyCode.None ? ModText.Format("menu.capture_cancelled", item.Value) : item.Value);
+        ReleaseGate.Arm(Time.unscaledTimeAsDouble);
+        ModMenuInput.Reset();
+        Say((step == CaptureStep.Bind ? item.Bind(token) : item.Cancelled()).Speech);
     }
 
     private static void Say(string text)

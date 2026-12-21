@@ -4,6 +4,15 @@
     <Compile Include="../../LeAccess/Accessibility/ModMenu/MenuModel.cs" Link="MenuModel.cs" />
     <Compile Include="../../LeAccess/Accessibility/ModMenu/SettingItem.cs" Link="SettingItem.cs" />
     <Compile Include="../../LeAccess/Accessibility/ModMenu/ModMenuCatalog.cs" Link="ModMenuCatalog.cs" />
+    <Compile Include="../../LeAccess/Accessibility/ModMenu/BindingItem.cs" Link="BindingItem.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Announcements/ButtonNames.cs" Link="ButtonNames.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/CommandBindings.cs" Link="CommandBindings.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ModCommands.cs" Link="ModCommands.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/BindingText.cs" Link="BindingText.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/BindingSet.cs" Link="BindingSet.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/PadCapture.cs" Link="PadCapture.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ChordNames.cs" Link="ChordNames.cs" />
+    <Compile Include="../../LeAccess/Accessibility/ModMenu/MenuReleaseGate.cs" Link="MenuReleaseGate.cs" />
   </ItemGroup>
   <Import Project="../LocalizationSources.props" />
 </Project>

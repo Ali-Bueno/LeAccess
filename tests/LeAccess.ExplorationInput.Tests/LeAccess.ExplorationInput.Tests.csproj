@@ -8,5 +8,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../LeAccess/Accessibility/Exploration/ExplorationInputLogic.cs" Link="ExplorationInputLogic.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/CommandBindings.cs" Link="CommandBindings.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ModCommands.cs" Link="ModCommands.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/BindingText.cs" Link="BindingText.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/BindingSet.cs" Link="BindingSet.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/PadCapture.cs" Link="PadCapture.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/MenuChordRule.cs" Link="MenuChordRule.cs" />
   </ItemGroup>
 </Project>

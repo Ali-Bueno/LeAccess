@@ -6,13 +6,17 @@ from the main menu or gameplay alike.
 
 ## Opening
 
-- Controller: L1 pressed while Create (PlayStation pads), L3 (every pad) or the mod button (Back/View on other pads
-  when `Exploration/LeftStickOnOtherPads` is off) is held. The same chord closes it. Keyboard: Ctrl + `Mod menu/OpenKey`
-  (F1 by default).
-- While a chord modifier is held, the game's own bindings of L1 on that pad are switched off, so the chord does not
-  also drink a potion (gameplay L1) or change an era (world map). The pad's L1 element id comes from the template:
-  `leftShoulder1.source` (`IControllerTemplateButtonSource`) `.target.elementIdentifierId`; the interop has no usable
-  `GetElementTargets` on `IGamepadTemplate`. They come back once L1 and the modifier are up (`ShoulderGuard`).
+- Controller: the pad input bound to the settings menu command (L1 by default) pressed while Create (PlayStation
+  pads), L3 (every pad) or the mod button (Back/View on other pads when `Exploration/LeftStickOnOtherPads` is off) is
+  held. The same chord closes it. Keyboard: the bound chord, Ctrl+F1 by default, matched exactly like every other mod
+  chord. Both are rebindable in the Controls pages ([controls-bindings.md](controls-bindings.md)); the keyboard one can
+  be changed but never cleared or taken by another command, so the menu always has a way in.
+- While a chord modifier is held, the game's own binding of the chord's button on that pad is switched off, so the
+  chord does not also drink a potion (gameplay L1) or change an era (world map). The element id comes from the
+  template: `leftShoulder1.source` (`IControllerTemplateButtonSource`) `.target.elementIdentifierId` for a button, the
+  trigger's axis target for L2/R2 (`PadTemplateReader`); the interop has no usable `GetElementTargets` on
+  `IGamepadTemplate`. Right-stick directions cannot be held back (logged). They come back once the button and the
+  modifier are up (`MenuChordGuard`).
 
 ## While open
 
@@ -69,10 +73,10 @@ from the main menu or gameplay alike.
 |---|---|---|
 | D-pad / left stick up, down | Up, Down | Previous / next entry (held: repeats) |
 | D-pad / left stick left, right | Left, Right | Lower / raise the value |
-| Cross | Enter, Space | Toggle, open a page, play a sound, capture a key |
+| Cross | Enter, Space | Toggle, open a page, play a sound, start capturing a binding |
 | Circle | Escape, Backspace | Back; on the first page closes |
-| Triangle | Delete | Default value |
-| Square | P | Play the entry's sound |
+| Triangle | Delete | Default value (a binding: its default chord) |
+| Square | P | Play the entry's sound (a binding: clear it) |
 | Right stick up | I | Details: description, default, range |
 | Options | | Close |
 
@@ -86,7 +90,11 @@ holds five groups and Close (`ModMenuCatalog.Groups`, title `menu.group.<id>`), 
 - **Exploration**: scanner and exploration, points of interest, map zones.
 - **Announcements**: combat speech, life and mana, quests, level and progress, dialogue.
 - **Menus and screens**: menus, tooltips, character sheet.
-- **General**: language, mod menu, updates, diagnostics.
+- **General**: language, updates, diagnostics.
+
+A sixth group, **Controls**, follows Exploration: a Controller page and a Keyboard page listing every command with its
+binding ([controls-bindings.md](controls-bindings.md)). It is built from the binding set, not from `ModMenuCatalog`;
+the catalog only names it (`ControlsGroup`) and the two config sections it lists (`ControlsSections`).
 
 A sound page lists its options (volume, repeat speed, toggles) and then "Listen: <sound>" for every glossary sound whose
 volume one of its options sets (`PreviewItem`; Cross or Square plays it, details say what it means). The object sounds
@@ -100,8 +108,8 @@ distances** (each kind's own distance; 0 follows `World object sounds/LoopRange`
 ## Values
 
 Booleans toggle. Numbers step within their `AcceptableValueRange` (or the catalog's bounds) and clamp. Strings with a
-choice list cycle (Language: `auto` and the ten catalogs, by their own names). Key codes are captured: Cross, then a
-key; Escape cancels. Free text (`NearestEnemyAnnouncementFormat`) is read-only; Triangle restores it. Setting a value
+choice list cycle (Language: `auto` and the ten catalogs, by their own names). Bindings are captured: Cross, then the next button or key; see
+[controls-bindings.md](controls-bindings.md). Free text (`NearestEnemyAnnouncementFormat`) is read-only; Triangle restores it. Setting a value
 writes `LeAccess.cfg` at once (`SaveOnConfigSet`). Options read live take effect at once; audio buffer sizes on the next
 output start (their details say so).
 
@@ -127,14 +135,14 @@ output start (their details say so).
 
 `LeAccess/Accessibility/ModMenu/`: `MenuModel` (navigator, items; pure), `SettingItem` (stepping and units; pure),
 `ModMenuCatalog` (order, units, steps; pure), `ModMenuPages` (config adapter, pages, options missing from the catalog),
-`ModMenuSoundPages` (listen entries, object volumes and distances), `ModMenuInput` and `ModMenuInputGate` (chord, commands, `ShoulderGuard`,
+`ModMenuSoundPages` (listen entries, object volumes and distances), `BindingItem` and `ControlsPages` (the Controls pages; pure), `ModMenuInput` and `ModMenuInputGate` (chord, captures, commands, `MenuChordGuard`,
 `InputBlock`), `ModMenu` (open/close, speech). Host suite `tests/LeAccess.ModMenu.Tests` also checks that every
 `.Bind(section, "Key")` in the source is in the catalog with both text keys.
 
 Log lines: `[Mod menu] opened`, `closed; other announcements held back: N`, `game input paused: N controller maps
 off, UI navigation off: N, game controller map held: True, button listeners off: N` / `resumed: N of M controller maps on`
 (N below M: a controller left while open), `game controller map chosen again` (only when a panel map was held), `maps turned back on by the game while open: N` (should not appear), `game button holds cancelled while open: N`,
-`L1 bindings held back while a chord modifier is down: N`, `option without menu text: Section/Key`.
+`<input> bindings held back while a chord modifier is down: N`, `option without menu text: Section/Key`.
 
 Verified live (2026-10-11): the L1 guard (9 and 10 L1 bindings held back on a DualSense, no potion). Verified live
 (2026-10-11 afternoon, virtual XInput pad through ViGEm, online, Lagoon): open with Ctrl+F1, arrows, D-pad and stick in

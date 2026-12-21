@@ -71,6 +71,7 @@ public class Plugin : BasePlugin
         WallBump.Initialize(Config);
         QuestUpdateAccessibility.Initialize(Config);
         CombatAccessibility.Initialize(Config);
+        LeAccess.Accessibility.Controls.ModBindings.Initialize(Config);
         VitalsAccessibility.Initialize(Config);
         GoldPickupAnnouncer.Initialize(Config);
         var speakNpcLines = Config.Bind("Dialogue", "SpeakNpcLines", true,

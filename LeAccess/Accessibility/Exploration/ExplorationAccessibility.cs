@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.MapSections;
 using LeAccess.Accessibility.Navigation;
 using LeAccess.Accessibility.Navigation.Guidance;
@@ -10,8 +11,8 @@ using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.Exploration;
 
-// Create + right-stick scanner of what the player has discovered (D2R exploration policy) and the
-// Create+Cross beacon. See reference/exploration-mode.md.
+// Scanner of what the player has discovered (D2R exploration policy) and the beacon, driven by the mod button plus
+// bound commands. See reference/exploration-mode.md.
 internal static class ExplorationAccessibility
 {
     private const string ConfigSection = "Exploration";
@@ -37,7 +38,7 @@ internal static class ExplorationAccessibility
     internal static void Initialize(ConfigFile config)
     {
         _enabled = config.Bind(ConfigSection, "Enabled", true,
-            "Scanner of discovered places, quest markers and nearby enemies (hold Create, move the right stick), and the beacon (hold Create, press Cross).");
+            "Scanner of discovered places, quest markers and nearby enemies, and the beacon (hold the mod button and press the bound commands; see [Controller bindings]).");
         _seenRange = config.Bind(ConfigSection, "SeenRange", 20f, new ConfigDescription(
             "A place is listed once it has been this close (world units) and in walkable line of sight.",
             new AcceptableValueRange<float>(5f, 60f)));
@@ -49,7 +50,7 @@ internal static class ExplorationAccessibility
         ExplorationFeedback.Initialize(config);
     }
 
-    // Runs before VitalsAccessibility.Update, which reads this frame's Create+Square command.
+    // Runs before VitalsAccessibility.Update, which reads this frame's life and mana command.
     internal static void Update(bool worldContentActive)
     {
         if (_enabled == null) return;
@@ -63,6 +64,10 @@ internal static class ExplorationAccessibility
         }
         catch (Exception ex) { ReportFailure(ex.Message); }
         ExplorationInput.Update(gameplay);
+        // A trigger on a pad whose trigger cannot be held back: its ability would fire, so the command does nothing.
+        if (gameplay && ExplorationInput.Unguarded != ModCommand.None)
+            Speak(ModText.Format("controls.unavailable", ModText.Get($"controls.command.{ModCommands.Id(ExplorationInput.Unguarded)}")),
+                interrupt: true);
         if (!_enabled.Value)
         {
             ExplorationBeacon.Update(false, null);
@@ -74,18 +79,15 @@ internal static class ExplorationAccessibility
             double now = Time.unscaledTimeAsDouble;
             var command = ExplorationInput.Command;
             if (ExplorationInput.MenuOpenedThisFrame) ExplorationBeacon.PlayMenuClick();
-            bool scannerCommand = command is ExplorationCommand.CategoryPrevious or ExplorationCommand.CategoryNext or
-                ExplorationCommand.EntryPrevious or ExplorationCommand.EntryNext or ExplorationCommand.Lock or
-                ExplorationCommand.RepeatEntry or ExplorationCommand.TraceLock;
+            bool scannerCommand = command is ModCommand.CategoryPrevious or ModCommand.CategoryNext or
+                ModCommand.EntryPrevious or ModCommand.EntryNext or ModCommand.Lock or
+                ModCommand.RepeatEntry or ModCommand.TraceLock;
             if (gameplay && (now >= _nextRefresh || scannerCommand))
             {
                 _nextRefresh = now + RefreshSeconds;
                 Refresh(now);
             }
             if (gameplay && scannerCommand) Handle(command);
-            // R2 on a pad whose trigger element is unknown: its ability is not held back, so the chord does nothing.
-            if (gameplay && command == ExplorationCommand.TraceLockUnavailable)
-                Speak(ModText.Get("exploration.trace.lock_unavailable"), interrupt: true);
             ExplorationFeedback.Update(gameplay, now);
             string beaconText = ExplorationBeacon.Update(gameplay, LockedTarget());
             if (beaconText != null) Speak(beaconText, interrupt: false);
@@ -133,7 +135,7 @@ internal static class ExplorationAccessibility
         if (_hasEntries) ExplorationBeacon.SetOpenings(Entries);
     }
 
-    private static void Handle(ExplorationCommand command)
+    private static void Handle(ModCommand command)
     {
         var camera = Camera.main;
         if (!_hasEntries || !IsAlive(camera) || !camera.isActiveAndEnabled)
@@ -162,20 +164,20 @@ internal static class ExplorationAccessibility
         ExplorationText text = ModText.Format;
         string sentence = command switch
         {
-            ExplorationCommand.CategoryPrevious => Catalog.StepCategory(-1, Entries, player, forward, right, step, text),
-            ExplorationCommand.CategoryNext => Catalog.StepCategory(1, Entries, player, forward, right, step, text),
-            ExplorationCommand.EntryPrevious => Catalog.StepEntry(-1, Entries, player, forward, right, step, text),
-            ExplorationCommand.EntryNext => Catalog.StepEntry(1, Entries, player, forward, right, step, text),
-            ExplorationCommand.RepeatEntry => TraceRepeatChoice() == RepeatChoice.Stretch
+            ModCommand.CategoryPrevious => Catalog.StepCategory(-1, Entries, player, forward, right, step, text),
+            ModCommand.CategoryNext => Catalog.StepCategory(1, Entries, player, forward, right, step, text),
+            ModCommand.EntryPrevious => Catalog.StepEntry(-1, Entries, player, forward, right, step, text),
+            ModCommand.EntryNext => Catalog.StepEntry(1, Entries, player, forward, right, step, text),
+            ModCommand.RepeatEntry => TraceRepeatChoice() == RepeatChoice.Stretch
                 ? ExplorationBeacon.StretchNow(player, forward, right, step)
                 : Catalog.RepeatSelected(Entries, player, forward, right, step, text),
-            ExplorationCommand.TraceLock => TraceLock(player, forward, right, step),
+            ModCommand.TraceLock => TraceLock(player, forward, right, step),
             _ => Lock()
         };
         Speak(sentence, interrupt: true);
     }
 
-    // The entry Cross would lock: a way entry stands for the target it leads toward.
+    // The entry the beacon lock would take: a way entry stands for the target it leads toward.
     private static ExplorationEntry? LockEntry(out string way)
     {
         var selected = Catalog.Selected(Entries);
@@ -186,14 +188,14 @@ internal static class ExplorationAccessibility
     private static RepeatChoice TraceRepeatChoice() =>
         TraceGuide.Repeat(ExplorationBeacon.LockedKey != null, ExplorationBeacon.Mode, ExplorationBeacon.TraceBeaconGuidance);
 
-    // R2: the same lock as Cross, in trace mode; the locked entry cancels, or switches a beacon lock to trace.
+    // The trace lock: the same lock as the beacon's, in trace mode; the locked entry cancels, or switches a beacon lock to trace.
     private static string TraceLock(System.Numerics.Vector3 player, System.Numerics.Vector3 forward,
         System.Numerics.Vector3 right, float step)
     {
         var entry = LockEntry(out string way);
         string selected = entry is { } chosen ? ExplorationTarget.From(chosen).Key : null;
         var action = TraceGuide.Decide(selected, ExplorationBeacon.LockedKey, ExplorationBeacon.Mode);
-        Plugin.Log.LogInfo($"[Route trace] R2 action={action} selected={selected ?? "none"} locked={ExplorationBeacon.LockedKey ?? "none"}");
+        Plugin.Log.LogInfo($"[Route trace] trace lock action={action} selected={selected ?? "none"} locked={ExplorationBeacon.LockedKey ?? "none"}");
         switch (action)
         {
             case TraceAction.Empty: return ModText.Get("exploration.scanner.empty");
@@ -212,7 +214,7 @@ internal static class ExplorationAccessibility
     {
         var entry = LockEntry(out string way);
         if (entry is not { } target)
-            return ModText.Get(ExplorationInput.LeftStickIsModifier ? "exploration.scanner.no_selection_l3" : "exploration.scanner.no_selection");
+            return ModText.Get("exploration.scanner.no_selection");
         _lastTarget = ExplorationTarget.From(target);
         return ExplorationBeacon.Lock(_lastTarget.Value, way);
     }

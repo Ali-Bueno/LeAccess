@@ -58,7 +58,7 @@ Repeat query: Circle and Ctrl+Numpad 5 speak the current stretch with the steps 
 the guidance (trace mode, or beacon mode with `TraceBeaconGuidance` on), whatever the scanner has selected; otherwise
 they repeat the selected entry (`TraceGuide.Repeat`).
 
-R2 lock (`ExplorationCommand.TraceLock`, decided by `TraceGuide.Decide`): an entry that isn't locked is locked in trace
+R2 lock (`ModCommand.TraceLock`, decided by `TraceGuide.Decide`): an entry that isn't locked is locked in trace
 mode (`ExplorationBeacon.Lock(..., GuidanceMode.Trace)`, the same router, ways, arrival, route loss and retargeting as
 Cross) and only its first stretch is spoken, not the "Guiding to" line; the entry locked in beacon mode switches to
 trace mode and speaks its current stretch; the entry locked in trace mode cancels ("Guidance cancelled"); nothing
@@ -196,11 +196,9 @@ beacon is locked with a route, and straightens the beacon's current path afresh 
 `exploration.trace.no_route` (also when the route has no direction to give at all, such as a lone corner under the player); if straightening fails, `exploration.trace.unavailable`. It interrupts, being a direct
 query. While the mod button is held the game's R2 binding is switched off (it is ability 5), the trigger's own
 Rewired element included, because a trigger is an axis element and the button suppression skips those
-(`ExplorationInput.RightTriggerElement`). Each pad's element is looked up when the mod button goes down and logged
-when it changes (`[Exploration input] right trigger element pad=N element=N`). A pad whose template gives no R2
-element can't have the ability held back, so R2 under the mod button does nothing there except say "Trace lock
-unavailable" (`exploration.trace.lock_unavailable`); the pad gets one warning with the reason (`[Exploration input]
-R2 trace lock unavailable on pad=N: ..`). Ctrl+Numpad 0 is unaffected. `RightTriggerChord` decides it.
+(`PadTemplateReader.TriggerElement`, for both triggers). Each pad's element is looked up when the mod button goes down and logged
+when it changes (`[Exploration input] RightTrigger element pad=N element=N`). A pad whose template gives no R2
+element can't have the ability held back, so a command on that trigger under the mod button does nothing there except say "Route trace unavailable on this pad" (`controls.unavailable`); the pad gets one warning with the reason (`[Exploration input] RightTrigger unavailable on pad=N: ..`). The keyboard chord is unaffected. `PadResolution.Unguarded` carries it.
 
 Settings: `TraceBeaconGuidance` (default off) and `TraceSpeechLead` (0 to `RouteTrace.MaxLeadSteps`, 10; default 0) on the mod
 menu's beacon page, keys `menu.option.beacon_trace_guidance` and `menu.option.beacon_trace_lead`. The beacon's `Volume`
@@ -320,7 +318,7 @@ turn.
   no `folded` line has appeared in a live log.
 - Holding the mod button suppresses the game's R2 (ability 5), the trigger's Rewired element included. Confirmed in
   play 2026-12-13: the player confirmed mod button + R2 does not cast ability 5. A pad whose R2 element can't be
-  found gets no R2 trace lock (it says "Trace lock unavailable"), because there the chord would also cast ability 5.
+  found gets no R2 trace lock (it says "Route trace unavailable on this pad"), because there the chord would also cast ability 5.
   Decided 2026-12-13.
 - A countdown dropped before its last beep (the player passed the corner early, the route changed or ended) logs
   `[Route trace] countdown skipped sound=2 reason=passed-early|reroute|corner-switch|route-ended|ended turn=x,z`, and

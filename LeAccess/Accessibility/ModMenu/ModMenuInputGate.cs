@@ -1,35 +1,49 @@
 using System;
 using System.Collections.Generic;
+using LeAccess.Accessibility.Controls;
 using LeAccess.Accessibility.Exploration;
 using Rewired;
 using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.ModMenu;
 
-/// <summary>Keeps the game from hearing L1 while a chord modifier is held (potion in gameplay, era on the map).</summary>
-internal static class ShoulderGuard
+/// <summary>Keeps the game from hearing the menu chord's button while a chord modifier is held (L1 by default: a potion in
+/// gameplay, an era on the map). Works on whatever the ModMenu pad binding names: a button element, or a trigger's axis.</summary>
+internal static class MenuChordGuard
 {
     private readonly struct Suppressed
     {
         internal readonly ActionElementMap Element;
         internal readonly Joystick Joystick;
         internal readonly int ButtonId;
-        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId)
-        { Element = element; Joystick = joystick; ButtonId = buttonId; }
+        internal readonly bool IsAxis;
+        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId, bool isAxis)
+        { Element = element; Joystick = joystick; ButtonId = buttonId; IsAxis = isAxis; }
     }
+
+    // A trigger still pulled this far keeps its binding off after the modifier is up.
+    private const float TriggerHeld = 0.2f;
 
     private static readonly BindingSuppression<Suppressed> Ledger = new();
     private static readonly HashSet<int> HeldJoysticks = new();
-    private static readonly HashSet<int> Shoulder = new();
+    private static PadInput _held;
     private static string _failure, _logged;
 
-    internal static void Hold(Player player, Joystick joystick, IGamepadTemplate template)
+    internal static void Hold(Player player, Joystick joystick, IGamepadTemplate template, PadInput input)
     {
-        if (!HeldJoysticks.Add(joystick.id)) return;
+        if (input != _held) { Release(); _held = input; }
+        if (input == PadInput.None || !HeldJoysticks.Add(joystick.id)) return;
         try
         {
-            ShoulderElements(template);
-            if (Shoulder.Count == 0) return;
+            bool trigger = PadTemplateReader.IsTrigger(input);
+            int element = trigger ? PadTemplateReader.TriggerElement(template, input, out _)
+                : PadTemplateReader.ButtonElement(template, input);
+            if (element < 0)
+            {
+                string unsupported = $"[Mod menu] {input} cannot be held back while a chord modifier is down";
+                if (unsupported != _logged) Plugin.Log.LogInfo(_logged = unsupported);
+                return;
+            }
             var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
             int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
             int before = Ledger.Count;
@@ -41,25 +55,27 @@ internal static class ShoulderGuard
                 int elementCount = elements.TryCast<Il2CppSystem.Collections.Generic.ICollection<ActionElementMap>>()?.Count ?? 0;
                 for (int e = 0; e < elementCount; e++)
                 {
-                    var element = elements[e];
-                    if (element is null || element.WasCollected || !element.enabled ||
-                        element.elementType != ControllerElementType.Button || !Shoulder.Contains(element.elementIdentifierId)) continue;
-                    element.enabled = false;
-                    Ledger.Record(new Suppressed(element, joystick, element.elementIdentifierId));
+                    var item = elements[e];
+                    if (item is null || item.WasCollected || !item.enabled || item.elementIdentifierId != element ||
+                        item.elementType != (trigger ? ControllerElementType.Axis : ControllerElementType.Button)) continue;
+                    item.enabled = false;
+                    Ledger.Record(new Suppressed(item, joystick, element, trigger));
                 }
             }
-            string message = $"[Mod menu] L1 bindings held back while a chord modifier is down: {Ledger.Count - before}";
+            string message = $"[Mod menu] {input} bindings held back while a chord modifier is down: {Ledger.Count - before}";
             if (message != _logged) Plugin.Log.LogInfo(_logged = message);
         }
         catch (Exception ex) { Report(ex); }
     }
 
-    /// <summary>Gives L1 back once it is up; the modifier is already up.</summary>
+    /// <summary>Gives the button back once it is up; the modifier is already up.</summary>
     internal static void ReleaseWhenUp()
     {
         HeldJoysticks.Clear();
         if (Ledger.Count == 0) return;
-        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && item.Joystick.GetButtonById(item.ButtonId),
+        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && (item.IsAxis
+                ? Math.Abs(item.Joystick.GetAxisById(item.ButtonId)) > TriggerHeld
+                : item.Joystick.GetButtonById(item.ButtonId)),
             item => { if (!item.Element.WasCollected) item.Element.enabled = true; });
     }
 
@@ -69,23 +85,12 @@ internal static class ShoulderGuard
         Ledger.RestoreAll(item => { if (!item.Element.WasCollected) item.Element.enabled = true; });
     }
 
-    // The template's L1 names the pad's own button through its source target.
-    private static void ShoulderElements(IGamepadTemplate template)
-    {
-        Shoulder.Clear();
-        var shoulder = template.leftShoulder1;
-        if (shoulder is null || shoulder.WasCollected) return;
-        var source = shoulder.source?.TryCast<IControllerTemplateButtonSource>();
-        var target = source?.target;
-        if (target is not null && target.hasTarget) Shoulder.Add(target.elementIdentifierId);
-    }
-
     private static void Report(Exception ex)
     {
         string failure = $"{ex.GetType().Name}: {ex.Message}";
         if (_failure == failure) return;
         _failure = failure;
-        Plugin.Log.LogWarning($"Mod menu L1 guard unavailable: {failure}");
+        Plugin.Log.LogWarning($"Mod menu chord guard unavailable: {failure}");
     }
 }
 

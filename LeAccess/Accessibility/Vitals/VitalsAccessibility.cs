@@ -15,8 +15,6 @@ internal static class VitalsAccessibility
     private const int MaximumStep = 50;
     private static readonly VitalsAnnouncementState Announcements = new();
     private static ConfigEntry<bool> _automatic;
-    private static ConfigEntry<KeyCode> _reportKey;
-    private static ConfigEntry<bool> _controllerReport;
     private static ConfigEntry<bool> _potionChanges;
     private static ConfigEntry<bool> _lifeChanges;
     private static ConfigEntry<bool> _manaChanges;
@@ -49,10 +47,6 @@ internal static class VitalsAccessibility
         _lifeSteps = new Steps(config, "Life", VitalsSteps.Life);
         _manaSteps = new Steps(config, "Mana", VitalsSteps.Mana);
         LowLifeCue.Initialize(config);
-        _reportKey = config.Bind("Vitals", "ReportKey", KeyCode.R,
-            "Read life, mana, level and experience, potions and effects during gameplay. Use None to disable the keyboard shortcut.");
-        _controllerReport = config.Bind("Vitals", "ReportWithControllerView", true,
-            "Read life, mana, level and experience, potions and effects with the controller Create button held plus Square (the exploration menu). Disable to leave the controller unread.");
         _potionChanges = config.Bind("Vitals", "AnnouncePotionCharges", true,
             "Announce health potion charges when one is used or picked up. The report always includes them.");
         Reset();
@@ -80,7 +74,7 @@ internal static class VitalsAccessibility
             // A native View binding may open a menu before this LateUpdate. Accept
             // that same edge if gameplay owned the preceding frame, never defer it.
             bool report = !typing && (gameplayInput || _previousGameplayInput) &&
-                VitalsInput.ReportPressed(gameplayInput ? _reportKey.Value : KeyCode.None, _controllerReport.Value);
+                VitalsInput.ReportPressed();
             if (!typing && (gameplayInput || _previousGameplayInput) && VitalsInput.GoldPressed())
                 Speak(GoldAndPointsText(), true);
             if (!typing && (gameplayInput || _previousGameplayInput) && VitalsInput.MinionsPressed())
@@ -235,12 +229,9 @@ internal static class VitalsAccessibility
         Reset();
         LowLifeCue.Cleanup();
         _automatic = null;
-        _reportKey = null;
-        _controllerReport = null;
         _potionChanges = null;
         _lifeChanges = _manaChanges = null;
         _lifeStep = _manaStep = null;
         _lastFailure = null;
-        VitalsInput.Reset();
     }
 }
