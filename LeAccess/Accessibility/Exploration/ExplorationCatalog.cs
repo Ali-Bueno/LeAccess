@@ -12,11 +12,11 @@ internal enum ExplorationCategory
 {
     Quest = 0, Exit = 1, Waypoint = 2, Npc = 3, Stash = 4, Enemy = 5, UnexploredRoom = 6, Portal = 7, Room = 8,
     Player = 9, LastDeath = 10, Treasure = 11, Shrine = 12, Interactable = 13, Item = 14, Breakable = 15, Way = 16,
-    BloodTrail = 17
+    BloodTrail = 17, Boss = 18
 }
 
 internal readonly record struct ExplorationEntry(string Key, string Name, ExplorationCategory Category,
-    Vector3 Position, float ArrivalRadius, bool Boss = false);
+    Vector3 Position, float ArrivalRadius);
 
 internal delegate string ExplorationText(string key, params object[] arguments);
 
@@ -37,7 +37,7 @@ internal sealed partial class ExplorationCatalog
         ExplorationCategory.BloodTrail, ExplorationCategory.Exit, ExplorationCategory.Portal, ExplorationCategory.Waypoint,
         ExplorationCategory.UnexploredRoom, ExplorationCategory.Room, ExplorationCategory.Quest,
         ExplorationCategory.Npc, ExplorationCategory.Player, ExplorationCategory.LastDeath, ExplorationCategory.Stash,
-        ExplorationCategory.Enemy, ExplorationCategory.Treasure, ExplorationCategory.Shrine,
+        ExplorationCategory.Boss, ExplorationCategory.Enemy, ExplorationCategory.Treasure, ExplorationCategory.Shrine,
         ExplorationCategory.Interactable, ExplorationCategory.Breakable, ExplorationCategory.Item
     };
     private ExplorationCategory? _category;
@@ -134,7 +134,7 @@ internal sealed partial class ExplorationCatalog
         Func<ExplorationEntry, Vector3, ExplorationRoute?> route, int legs, out bool unrouted)
     {
         unrouted = false;
-        string name = entry.Boss ? text("exploration.boss", entry.Name) : entry.Name;
+        string name = entry.Name;
         var delta = entry.Position - player;
         int steps = Steps(new Vector2(delta.X, delta.Z).Length(), stepLength);
         string direction = GuidanceGeometry.Direction(delta, forward, right);
@@ -192,6 +192,7 @@ internal sealed partial class ExplorationCatalog
         ExplorationCategory.Waypoint => "exploration.category.waypoint",
         ExplorationCategory.Npc => "exploration.category.npc",
         ExplorationCategory.Stash => "exploration.category.stash",
+        ExplorationCategory.Boss => "exploration.category.boss",
         ExplorationCategory.Enemy => "exploration.category.enemy",
         ExplorationCategory.UnexploredRoom => "exploration.category.unexplored_room",
         ExplorationCategory.Portal => "exploration.category.portal",

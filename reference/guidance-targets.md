@@ -70,7 +70,7 @@ Native `Il2CppStructArray<Vector3>` buffers preserve the output of
 `RectTransform.GetWorldCorners`; managed arrays would silently lose it through
 interop conversion.
 
-There is no verified general point-discovered query. The reader follows actual
+There is no verified general point-discovered query. The visible-only reader follows actual
 active marker UI, including a displayed edge arrow. It does not claim to have
 sampled the fog texture or reconstructed discovery state. Arbitrary hidden
 objects and exits without a displayed owned marker are not targets.
@@ -88,6 +88,32 @@ Circle/arrow pairs deduplicate by their explicit color-controller owner ID.
 Their position is the world marker center, not an exact quest completion point.
 `ArrivalRadius` is zero and proximity never claims the objective is complete.
 There may be more than one valid marker for the same objective.
+
+## Scanner fallback for missing quest icons
+
+The scanner reads registered icons even with the minimap closed. On fixed
+maps it also caches the active scene's authored quest controllers once per
+session, including inactive children. Each refresh checks the linked circle,
+scene, hierarchy, objective and local tracking state again. Registered
+markers take precedence by controller ID. The fallback exposes a marker,
+without assuming the corresponding transition is open.
+
+For #9, UnityPy found controller 37700 in `scene_Z52_unity.bundle` under
+the miniboss spawner (RectangleSpawner 39033). Both the controller and
+its marker object start inactive. Condition 36117 links to PermaLoad
+objective 5230210121304985357, "Defeat Sturiax the Burning Sky". The
+authored position can guide a player before the boss actor loads.
+Recheck after dying and returning from the Keepers' Camp.
+
+For #10, UnityPy inspection of installed build `98e4bfb72c89f285df10cac1b45fd51793cf1947`
+found `scene_A10_unity.bundle` controller 59542 under the initially inactive
+A30 transition. Its circle 58211 also starts inactive. Condition 58397
+links to `PermaLoad.bundle` objective 7829260970994488324, The Void Assault,
+step 1, host A10 (Last Refuge Outskirts), heading northeast to the Council
+Chambers. The A30 transition on object 1311 uses a world-area enter listener,
+so the click-listener scanner cannot supply that exit. The report had no
+runtime trace to establish why the icon failed to appear. Recheck this step
+in game before and after the transition activates.
 
 ## Exit fallback and limits
 
@@ -111,7 +137,7 @@ verified.
 ## Validation
 
 `tests/LeAccess.GuidanceTargets.Tests` links the production readers and passes
-**90 checks**: local quest/step ownership, active/tracked state, pin/main-quest
+**156 checks**: local quest/step ownership, active/tracked state, pin/main-quest
 priority, localized names, circle/arrow deduplication, exact UI ownership,
 minimap clipping, hidden/culling/alpha states, finite positions, native exit
 availability, inactive metadata and named exit fallback. Missing native data

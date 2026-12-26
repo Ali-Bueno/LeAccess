@@ -7,12 +7,15 @@ using LeAccess.Accessibility.MapSections;
 using LeAccess.Accessibility.Utils;
 using LeAccess.I18n;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.Navigation.Guidance;
 
 internal static class GuidanceTargetReader
 {
+    private static readonly List<SetMapIconColourFromObjectiveCondition> SceneMarkers = new();
+    private static long? _markerSession;
     internal static string LastFailure { get; private set; }
 
     // The exploration scanner passes requireMinimapVisible=false: a hidden minimap must not hide markers the game shows.
@@ -26,12 +29,13 @@ internal static class GuidanceTargetReader
             EncounterGuidanceTargets.Collect(world, targets);
             if (targets.Count > 0) return true;
             var manager = MinimapIconManager.Instance;
-            if (!IsAlive(manager) || requireMinimapVisible && (!manager.isActiveAndEnabled || !IsAlive(manager.minimap) ||
-                !manager.minimap.isActiveAndEnabled)) return targets.Count > 0;
-            var icons = manager.icons;
-            if (icons is null || icons.WasCollected) return targets.Count > 0;
+            if (requireMinimapVisible && (!IsAlive(manager) || !manager.isActiveAndEnabled ||
+                !IsAlive(manager.minimap) || !manager.minimap.isActiveAndEnabled)) return false;
+            var icons = IsAlive(manager) ? manager.icons : null;
+            bool hasIcons = icons is not null && !icons.WasCollected;
+            if (requireMinimapVisible && !hasIcons) return false;
             var seen = new HashSet<int>();
-            for (int i = 0; i < icons.Count; i++)
+            for (int i = 0; hasIcons && i < icons.Count; i++)
             {
                 try
                 {
@@ -49,15 +53,53 @@ internal static class GuidanceTargetReader
                 }
                 catch (Exception ex) { LastFailure ??= ex.GetType().Name + ": " + ex.Message; }
             }
+            if (!requireMinimapVisible && world.IsFixedLayout)
+            {
+                try { AddSceneMarkers(world, targets, seen); }
+                catch (Exception ex) { LastFailure ??= ex.GetType().Name + ": " + ex.Message; }
+            }
             if (!includeExits && targets.Exists(target => target.Kind != GuidanceTargetKind.Exit))
                 targets.RemoveAll(target => target.Kind == GuidanceTargetKind.Exit);
-            return targets.Count > 0 || LastFailure is null;
+            return targets.Count > 0 || hasIcons && LastFailure is null;
         }
         catch (Exception ex)
         {
             LastFailure = ex.GetType().Name + ": " + ex.Message;
             targets.RemoveAll(target => target.Kind != GuidanceTargetKind.EncounterReturn);
             return targets.Count > 0;
+        }
+    }
+
+    // A10's Council Chambers marker lives under an initially inactive transition. Cache only the
+    // authored owners, then recheck their local quest state on every scanner refresh.
+    private static void AddSceneMarkers(MapSectionWorldSnapshot world, List<GuidanceTarget> targets, HashSet<int> seen)
+    {
+        if (_markerSession != world.Session)
+        {
+            SceneMarkers.Clear();
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid() || !scene.isLoaded || (int)scene.handle != world.SceneHandle) return;
+            var roots = scene.GetRootGameObjects();
+            if (roots is null || roots.WasCollected || roots.Length == 0) return;
+            foreach (var root in roots)
+            {
+                if (!IsAlive(root)) continue;
+                foreach (var owner in root.GetComponentsInChildren<SetMapIconColourFromObjectiveCondition>(true))
+                    if (IsAlive(owner)) SceneMarkers.Add(owner);
+            }
+            _markerSession = world.Session;
+        }
+        foreach (var owner in SceneMarkers)
+        {
+            try
+            {
+                if (!IsAlive(owner) || !Owned(owner, world) || seen.Contains(owner.GetInstanceID())) continue;
+                var icon = owner.icon;
+                if (!IsAlive(icon) || !Owned(icon, world) || !icon.transform.IsChildOf(owner.transform) ||
+                    !Finite(icon.transform.position)) continue;
+                if (TryQuest(owner, icon, world, out var target) && seen.Add(target.Id)) targets.Add(target);
+            }
+            catch (Exception ex) { LastFailure ??= ex.GetType().Name + ": " + ex.Message; }
         }
     }
 
@@ -69,40 +111,47 @@ internal static class GuidanceTargetReader
         {
             if (!IsAlive(owner) || !Owned(owner, world) || !SameIcon(owner.icon, icon) && !SameIcon(owner.arrowIcon, icon))
                 continue;
-            var condition = owner.objectiveCondition;
-            if (!IsAlive(condition) || !Owned(condition, world)) continue;
-            var objective = condition.objective;
-            if (!IsAlive(objective)) continue;
-            var quest = objective.quest;
-            var step = objective.questStep;
-            if (!IsAlive(quest) || !quest.playerVisible || !IsAlive(step) || !IsAlive(step.quest) ||
-                step.quest.Pointer != quest.Pointer) continue;
-            var list = quest.getLocalStatefulQuestList();
-            if (list is null || list.WasCollected || !list.UIIsQuestTracked(quest) ||
-                list.getObjectiveState(objective) != QuestState.Active) continue;
-            var state = list.getStatefulQuest(quest);
-            if (state is null || state.WasCollected || !IsAlive(state.quest) || state.quest.Pointer != quest.Pointer ||
-                state.getState() != QuestState.Active || state.trackStatus == SavedQuest.TrackStatus.FORCE_UNTRACKED)
-                continue;
-            var localization = global::Localization.Quests;
-            string title = quest.displayName, text = objective.activeText;
-            if (localization is not null && !localization.WasCollected)
-            {
-                title = localization.GetQuestName(quest.id, title);
-                text = localization.GetObjectiveActive(quest.id, step.id, objective.id, text);
-            }
-            title = TextUtils.CleanText(title);
-            text = TextUtils.CleanText(text);
-            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(text)) continue;
-            // The native circle and direction arrow share one owner. Its center is a marker, not a completion trigger.
-            target = new GuidanceTarget(owner.GetInstanceID(), ModText.Format("guidance.quest_marker", title, text),
-                icon.transform.position, 0, GuidanceTargetKind.Quest)
-            {
-                Priority = state.trackStatus == SavedQuest.TrackStatus.FORCE_TRACKED ? 0 : quest.mainLineQuest ? 1 : 2
-            };
-            return true;
+            if (TryQuest(owner, icon, world, out target)) return true;
         }
         return false;
+    }
+
+    private static bool TryQuest(SetMapIconColourFromObjectiveCondition owner, DMMapIcon icon,
+        MapSectionWorldSnapshot world, out GuidanceTarget target)
+    {
+        target = default;
+        var condition = owner.objectiveCondition;
+        if (!IsAlive(condition) || !Owned(condition, world)) return false;
+        var objective = condition.objective;
+        if (!IsAlive(objective)) return false;
+        var quest = objective.quest;
+        var step = objective.questStep;
+        if (!IsAlive(quest) || !quest.playerVisible || !IsAlive(step) || !IsAlive(step.quest) ||
+            step.quest.Pointer != quest.Pointer) return false;
+        var list = quest.getLocalStatefulQuestList();
+        if (list is null || list.WasCollected || !list.UIIsQuestTracked(quest) ||
+            list.getObjectiveState(objective) != QuestState.Active) return false;
+        var state = list.getStatefulQuest(quest);
+        if (state is null || state.WasCollected || !IsAlive(state.quest) || state.quest.Pointer != quest.Pointer ||
+            state.getState() != QuestState.Active || state.trackStatus == SavedQuest.TrackStatus.FORCE_UNTRACKED)
+            return false;
+        var localization = global::Localization.Quests;
+        string title = quest.displayName, text = objective.activeText;
+        if (localization is not null && !localization.WasCollected)
+        {
+            title = localization.GetQuestName(quest.id, title);
+            text = localization.GetObjectiveActive(quest.id, step.id, objective.id, text);
+        }
+        title = TextUtils.CleanText(title);
+        text = TextUtils.CleanText(text);
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(text)) return false;
+        // The native circle and direction arrow share one owner. Its center is a marker, not a completion trigger.
+        target = new GuidanceTarget(owner.GetInstanceID(), ModText.Format("guidance.quest_marker", title, text),
+            icon.transform.position, 0, GuidanceTargetKind.Quest)
+        {
+            Priority = state.trackStatus == SavedQuest.TrackStatus.FORCE_TRACKED ? 0 : quest.mainLineQuest ? 1 : 2
+        };
+        return true;
     }
 
     private static bool TryExit(DMMapIcon icon, MapSectionWorldSnapshot world, out GuidanceTarget target)

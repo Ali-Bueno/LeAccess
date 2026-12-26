@@ -160,6 +160,33 @@ e.listener.hoverTagOnMouseOver = Child().Add<HoverTagOnMouseOver>(); Empty("fore
 e.listener.interactionRange = float.PositiveInfinity; Empty("invalid native arrival range"); e.listener.interactionRange = 2;
 manager.icons.Insert(0, null); manager.icons.Add(new() { WasCollected = true });
 GuidanceTargetReader.TryRead(world, targets); Check(targets.Count == 1, "bad entries don't block valid candidate");
+var councilManager = Setup();
+var council = QuestMarker(councilManager);
+councilManager.icons.Clear();
+council.owner.gameObject.activeInHierarchy = council.owner.icon.gameObject.activeInHierarchy = false;
+var scene = council.owner.gameObject.scene;
+scene.Roots = new() { council.owner.gameObject };
+UnityEngine.SceneManagement.SceneManager.Current = scene;
+bool Scan() => GuidanceTargetReader.TryRead(world, targets, requireMinimapVisible: false);
+Empty("visible-only reader ignores inactive scene markers");
+Check(Scan() && targets.Count == 1 && targets[0].Position == council.owner.icon.transform.position,
+    "scanner uses authored marker under inactive Council Chambers transition");
+scene.Roots.Clear();
+MinimapIconManager.Instance = null;
+Check(Scan() && targets.Count == 1, "cached scene marker works without minimap");
+MinimapIconManager.Instance = councilManager;
+council.quest.List.Tracked = false;
+Check(Scan() && targets.Count == 0, "untracked scene marker removed immediately");
+council.quest.List.Tracked = true;
+council.quest.List.ObjectiveState = QuestState.Completed;
+Check(Scan() && targets.Count == 0, "completed scene marker removed immediately");
+council.quest.List.ObjectiveState = QuestState.Active;
+council.owner.gameObject.activeInHierarchy = council.owner.icon.gameObject.activeInHierarchy = true;
+Register(councilManager, council.owner.icon);
+Check(Scan() && targets.Count == 1, "registered marker and scene marker only read once");
+councilManager.icons.Clear();
+world = world with { Session = 2 };
+Check(Scan() && targets.Count == 0, "scene change clears cached markers");
 EncounterTests.Run(Check);
 Console.WriteLine($"Passed {checks} guidance target checks.");
 

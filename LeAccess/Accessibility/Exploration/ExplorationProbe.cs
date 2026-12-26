@@ -62,7 +62,7 @@ internal static class ExplorationProbe
 
     // cameFrom is the scene the player arrived from: its exit is the way back, not a find (D2R).
     internal static bool TryRefresh(MapSectionWorldSnapshot world, IWalkability nav, ExploredMap explored,
-        float seenRange, double now, string cameFrom, List<ExplorationEntry> entries)
+        float seenRange, double now, string cameFrom, List<ExplorationEntry> entries, bool scanEnemies)
     {
         entries.Clear();
         Finds.Clear();
@@ -151,17 +151,14 @@ internal static class ExplorationProbe
         try
         {
             Contacts.Clear();
-            // Every enemy on screen, as a sighted player sees them, plus any within skill reach off screen.
-            float range = ControllerTargetingParadigm._SkillTargetMaxDistance;
-            if (float.IsFinite(range) && range > 0 &&
-                EnemyScanProbe.TryRead(GameplayEnvironment.IsOnlineClient, range, Contacts, out _, view: UnityEngine.Camera.main))
+            if (scanEnemies && EnemyScanProbe.TryRead(GameplayEnvironment.IsOnlineClient, null, Contacts, out _))
             {
                 foreach (var contact in Contacts)
                 {
                     string name = string.IsNullOrWhiteSpace(contact.Name) ? ModText.Get("enemy_scan.unnamed") : contact.Name;
                     name = EnemyClassifier.Decorate(name, contact.Class, ModText.Format);
-                    entries.Add(new ExplorationEntry($"enemy:{contact.Id}", name, ExplorationCategory.Enemy,
-                        contact.Position, MinimumArrival, contact.Boss));
+                    entries.Add(new ExplorationEntry($"enemy:{contact.Id}", name,
+                        contact.Boss ? ExplorationCategory.Boss : ExplorationCategory.Enemy, contact.Position, MinimumArrival));
                     enemies++;
                 }
             }

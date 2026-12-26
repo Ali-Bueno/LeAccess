@@ -12,7 +12,7 @@ void Equal<T>(T expected, T actual, string name)
 var words = new Dictionary<string, string>
 {
     ["exploration.scanner.empty"] = "<nothing>", ["exploration.scanner.category_empty"] = "<no {0}>",
-    ["exploration.boss"] = "{0} <boss>", ["exploration.entry_here"] = "{0} <here>",
+    ["exploration.entry_here"] = "{0} <here>",
     ["exploration.on_level"] = "{0} [{1}]", ["exploration.level_higher"] = "<higher>", ["exploration.level_lower"] = "<lower>",
     ["exploration.steps_one"] = "<1 step>", ["exploration.steps_many"] = "<{0} steps>", ["exploration.entry"] = "{0}; {1}; {2}",
     ["exploration.route_steps_one"] = "<1 step by route>", ["exploration.route_steps_many"] = "<{0} steps by route>",
@@ -38,8 +38,8 @@ var forward = new Vector3(0, 0, 1);
 var right = new Vector3(1, 0, 0);
 const float step = 1f;
 
-ExplorationEntry Entry(string key, string name, ExplorationCategory category, float x, float z, bool boss = false) =>
-    new(key, name, category, new Vector3(x, 0, z), 1.5f, boss);
+ExplorationEntry Entry(string key, string name, ExplorationCategory category, float x, float z) =>
+    new(key, name, category, new Vector3(x, 0, z), 1.5f);
 
 // The D2R order (map_survey.cpp CategoryOrder) behind the Morditas hunt's blood trails, every category in it once,
 // each with its own name key.
@@ -47,7 +47,7 @@ Equal(string.Join(",", new[]
     {
         ExplorationCategory.BloodTrail, ExplorationCategory.Exit, ExplorationCategory.Portal, ExplorationCategory.Waypoint, ExplorationCategory.UnexploredRoom,
         ExplorationCategory.Room, ExplorationCategory.Quest, ExplorationCategory.Npc, ExplorationCategory.Player,
-        ExplorationCategory.LastDeath, ExplorationCategory.Stash, ExplorationCategory.Enemy, ExplorationCategory.Treasure,
+        ExplorationCategory.LastDeath, ExplorationCategory.Stash, ExplorationCategory.Boss, ExplorationCategory.Enemy, ExplorationCategory.Treasure,
         ExplorationCategory.Shrine, ExplorationCategory.Interactable, ExplorationCategory.Breakable, ExplorationCategory.Item
     }), string.Join(",", ExplorationCatalog.Order), "D2R category order");
 // Ways have no fixed place: they follow the category of the entry they lead toward.
@@ -55,6 +55,16 @@ Equal(Enum.GetValues<ExplorationCategory>().Length - 1, ExplorationCatalog.Order
 Equal(false, ExplorationCatalog.Order.Contains(ExplorationCategory.Way), "ways are not in the fixed order");
 Equal(Enum.GetValues<ExplorationCategory>().Length,
     Enum.GetValues<ExplorationCategory>().Select(ExplorationCatalog.CategoryKey).Distinct().Count(), "every category has its own name");
+
+// A distant boss stays directly selectable even when nearby monsters fill the area and no quest is listed.
+var bossScanner = new ExplorationCatalog();
+var foes = new[] { Entry("mob", "Wolf", ExplorationCategory.Enemy, 1, 0),
+    Entry("boss", "Rahyeh", ExplorationCategory.Boss, 0, 200) };
+Equal(Category(ExplorationCategory.Boss) + ". " + Line("Rahyeh", 200, "up"),
+    bossScanner.StepCategory(1, foes, player, forward, right, step, text), "boss without quest");
+Equal(Line("Rahyeh", 180, "up"), bossScanner.RepeatSelected(foes, forward * 20, forward, right, step, text), "updated distance");
+Equal(Category(ExplorationCategory.Enemy) + ". " + Line("Wolf", 1, "right"),
+    bossScanner.StepCategory(1, foes[0..1], player, forward, right, step, text), "boss removed");
 
 // Empty catalogue.
 var catalog = new ExplorationCatalog();
@@ -66,7 +76,7 @@ var entries = new List<ExplorationEntry>
     Entry("exit-far", "Exit far", ExplorationCategory.Exit, 0, 20),
     Entry("exit-near", "Exit near", ExplorationCategory.Exit, -5, 5),
     Entry("npc", "Maeve", ExplorationCategory.Npc, 3, 0),
-    Entry("boss", "Rahyeh", ExplorationCategory.Enemy, 0, -1, boss: true),
+    Entry("boss", "Rahyeh", ExplorationCategory.Boss, 0, -1),
 };
 
 // Down (next) from nothing starts at the first non-empty category, nearest entry first; the category name
@@ -81,17 +91,17 @@ Equal(Line("Exit far", 20, "up"), catalog.StepEntry(-1, entries, player, forward
 // Categories skip empty ones and wrap both ways.
 Equal(Category(ExplorationCategory.Npc) + ". " + Line("Maeve", 3, "right"),
     catalog.StepCategory(1, entries, player, forward, right, step, text), "skip empty");
-Equal(Category(ExplorationCategory.Enemy) + ". " + Line(text("exploration.boss", "Rahyeh"), 1, "down"),
+Equal(Category(ExplorationCategory.Boss) + ". " + Line("Rahyeh", 1, "down"),
     catalog.StepCategory(1, entries, player, forward, right, step, text), "boss and one step");
 catalog.StepCategory(1, entries, player, forward, right, step, text);
 Equal(ExplorationCategory.Exit, catalog.Category, "wrap forward");
 catalog.StepCategory(-1, entries, player, forward, right, step, text);
-Equal(ExplorationCategory.Enemy, catalog.Category, "wrap back");
+Equal(ExplorationCategory.Boss, catalog.Category, "wrap back");
 
 // Up (previous) from nothing starts at the last category.
 var fresh = new ExplorationCatalog();
 fresh.StepCategory(-1, entries, player, forward, right, step, text);
-Equal(ExplorationCategory.Enemy, fresh.Category, "previous from nothing");
+Equal(ExplorationCategory.Boss, fresh.Category, "previous from nothing");
 
 // An entry step with no category behaves like the first category step.
 var entryFirst = new ExplorationCatalog();
@@ -113,7 +123,7 @@ Equal(ExplorationCategory.Npc, entryFirst.Category, "continue after emptied");
 var emptiedBack = new ExplorationCatalog();
 emptiedBack.StepCategory(1, entries, player, forward, right, step, text);
 emptiedBack.StepCategory(-1, withoutExits, player, forward, right, step, text);
-Equal(ExplorationCategory.Enemy, emptiedBack.Category, "previous from emptied first wraps");
+Equal(ExplorationCategory.Boss, emptiedBack.Category, "previous from emptied first wraps");
 
 // Within one step says "here"; step length scales distance; height does not count.
 Equal(text("exploration.entry_here", "Maeve"),
@@ -234,7 +244,7 @@ foreach (var landmark in new[] { ExplorationCategory.Shrine, ExplorationCategory
     ExplorationCategory.Stash, ExplorationCategory.Item, ExplorationCategory.Breakable })
     Equal(true, ExplorationSight.ListsOnScreen(landmark), $"{landmark} is listed on screen");
 foreach (var other in new[] { ExplorationCategory.Npc, ExplorationCategory.Treasure, ExplorationCategory.Interactable,
-    ExplorationCategory.Waypoint, ExplorationCategory.Enemy })
+    ExplorationCategory.Waypoint, ExplorationCategory.Enemy, ExplorationCategory.Boss })
     Equal(false, ExplorationSight.ListsOnScreen(other), $"{other} keeps the seen-range rule");
 foreach (var flagged in new[] { ExplorationCategory.Interactable, ExplorationCategory.Portal, ExplorationCategory.Npc })
     Equal(true, ExplorationSight.ListsOnScreen(flagged, flagged: true), $"A flagged {flagged} is listed on screen");

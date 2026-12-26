@@ -191,10 +191,13 @@ everything else.
 | L1 | Open or close the settings menu (L3 + L1 also works on every pad) |
 
 The scanner categories, in order: blood trail (only during the Rage of Morditas hunt), exit, portal, waypoint, unexplored room, room, quest, NPC, player, last death, stash,
-enemy (everything on screen), treasure (chests), shrine, object (levers, notes, the forge and other things you can use),
+boss, enemy, treasure (chests), shrine, object (levers, notes, the forge and other things you can use),
 breakable (barrels, crates and pots) and item (loot on the ground). Rooms are the game's minimap rooms: "room N" once you have been inside, "unexplored room
 N" when you have seen it but not entered; "unexplored area N" is ground no minimap room covers, where the
 explored map ends. A target on another floor says "on a higher level" or "on a lower level".
+Boss includes minibosses. Enemy lists other living hostiles. Both cover all targets the game has loaded, even off
+screen. Repeat an entry to hear its updated distance and direction. If a boss has yet to spawn, try Quest or Last Death.
+On fixed maps, Quest also checks the scene for active, tracked objectives missing from the minimap.
 After an entry with no known route, a "ways to …" category follows its own category.
 
 ### Inventory, merchants and the forge

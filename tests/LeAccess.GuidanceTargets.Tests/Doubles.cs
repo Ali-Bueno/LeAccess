@@ -1,7 +1,14 @@
 namespace UnityEngine.SceneManagement
 {
+    internal static class SceneManager
+    {
+        internal static Scene Current;
+        internal static Scene GetActiveScene() => Current;
+    }
     internal struct Scene
     {
+        internal NativeList<GameObject> Roots;
+        internal NativeList<GameObject> GetRootGameObjects() => Roots;
         internal int handle;
         internal bool isLoaded, Valid;
         internal bool IsValid() => Valid;
@@ -28,6 +35,8 @@ namespace UnityEngine
         internal SceneManagement.Scene scene = new() { handle = 1, isLoaded = true, Valid = true };
         internal Transform transform;
         internal readonly List<Component> Components = new();
+        internal IEnumerable<T> GetComponentsInChildren<T>(bool inactive) =>
+            inactive || activeInHierarchy ? Components.OfType<T>() : Enumerable.Empty<T>();
         internal GameObject() => transform = new Transform { gameObject = this };
         internal T GetComponent<T>() where T : Component => Components.OfType<T>().FirstOrDefault();
         internal T Add<T>() where T : Component, new()
@@ -98,7 +107,7 @@ namespace UnityEngine.UI
         internal UnityEngine.RectTransform rectTransform => transform as UnityEngine.RectTransform;
     }
 }
-internal class NativeList<T> : List<T> { internal bool WasCollected; }
+internal class NativeList<T> : List<T> { internal bool WasCollected; internal int Length => Count; }
 namespace DMM
 {
     internal class BaseDMMapIcon : UnityEngine.Behaviour { }
@@ -187,7 +196,7 @@ internal class QuestLocalization
 }
 namespace LeAccess.Accessibility.MapSections
 {
-    internal readonly record struct MapSectionWorldSnapshot(int SceneHandle) { internal long Session { get; init; } }
+    internal readonly record struct MapSectionWorldSnapshot(int SceneHandle) { internal long Session { get; init; } internal bool IsFixedLayout { get; init; } = true; }
 }
 namespace LeAccess.Accessibility.Utils { internal static class TextUtils { internal static string CleanText(string text) => text?.Trim(); } }
 namespace LeAccess.I18n

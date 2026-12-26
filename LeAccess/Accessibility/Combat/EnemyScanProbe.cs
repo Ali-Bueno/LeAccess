@@ -10,13 +10,12 @@ internal static class EnemyScanProbe
 {
     internal static string LastFailure => HostileRegistry.LastFailure;
 
-    // Collects living hostiles within range, or anywhere in the camera's view when one is given;
-    // false when the player or registry is unavailable.
-    internal static bool TryRead(bool online, float range, List<EnemyContact> contacts, out System.Numerics.Vector3 origin,
+    // The manual scanner requests all loaded foes. Combat cues pass a range and camera.
+    internal static bool TryRead(bool online, float? range, List<EnemyContact> contacts, out System.Numerics.Vector3 origin,
         bool readNames = true, Camera view = null)
     {
         origin = default;
-        float rangeSquared = range * range;
+        float? rangeSquared = range * range;
         if (online)
         {
             var player = LocalPlayerSource.Visuals;
@@ -45,7 +44,7 @@ internal static class EnemyScanProbe
         });
     }
 
-    private static bool Included(UnityEngine.Vector3 enemy, UnityEngine.Vector3 player, float rangeSquared, Camera view) =>
-        NearestEnemySelection.Contains(rangeSquared, (enemy - player).sqrMagnitude) ||
+    private static bool Included(UnityEngine.Vector3 enemy, UnityEngine.Vector3 player, float? rangeSquared, Camera view) =>
+        rangeSquared is null || NearestEnemySelection.Contains(rangeSquared.Value, (enemy - player).sqrMagnitude) ||
         (view != null && BossLifeProbe.OnScreen(view, enemy));
 }

@@ -5,8 +5,8 @@ dated session diary and handoffs behind it are archived in [reference/history/](
 
 ## Version and build
 
-- Mod: [0.2.13](https://github.com/Ali-Bueno/LeAccess/releases/tag/v0.2.13) (2026-12-16).
-- Game: Last Epoch 1.5.1 for Windows, Steam build 25816319, the latest build recorded in the docs; Unity 6000.4.8f1,
+- Mod: [0.2.14](https://github.com/Ali-Bueno/LeAccess/releases/tag/v0.2.14) (2026-12-26).
+- Game: Last Epoch for Windows, Steam build 27123061 (offline build and hook audit), Unity 6000.4.8f1,
   IL2CPP metadata 39. Offsets and RVAs in reference docs belong to the build each one names.
 - Loader: BepInEx 6.0.0-be.788 with Il2CppInterop 1.5.3. After a game update BepInEx regenerates the interop on the
   first launch, and the mod's InteropRepair preloader patcher repairs the Unity rows the generator leaves orphaned
@@ -112,6 +112,9 @@ unheard by players unless a known issue says otherwise.
 
 Nothing here has been reported heard since 0.2.11 shipped. Items marked unverified may already be settled. The
 original author tests independently; do not launch the game without a new request.
+
+- Check [quest marker recovery](reference/guidance-targets.md#scanner-fallback-for-missing-quest-icons) on return
+  to Sturiax after death (Z52) and during The Void Assault (A10). Check Boss and Enemy distances in play.
 
 1. Confirm the route fixes of 0.2.6 to 0.2.9 from a tester log in the Risen Lake (C40) from the waypoint: `mesh=1` on
    route lines, `guide=<n>` and `legs=` above 0 on ways lines, `paths=…partial:N` with N above 0. `off_mesh:` above 0

@@ -1,5 +1,16 @@
 # Steam 1.5 port — 2026-10-01
 
+## Steam build 27123061 � 2026-12-26
+
+Steam manifest 899770 and build_hash.txt identify build 27123061,
+`98e4bfb72c89f285df10cac1b45fd51793cf1947`. The local interop predates
+the update. For 0.2.14 the offline generation process below ran in a temporary
+game directory using the installed loader, Unity libraries, binary and metadata.
+After 16 orphan repairs the fingerprint matched `851884bf3a549bf9d3020a5b670dd499`.
+Rebuild passed and PatchSafety verified 89 declarations / 88 native targets.
+The installed game was left untouched. Let BepInEx regenerate on next launch.
+No in-game test on this build.
+
 ## Steam build 25690669 — 2026-10-03 audit
 
 Read-only inspection found a further Steam update, completed at

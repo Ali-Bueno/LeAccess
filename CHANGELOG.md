@@ -3,6 +3,15 @@
 What changed in LeAccess, day by day, newest first. Each heading gives the day and the version that first shipped
 those changes. It is written from the commit history; internal notes, status updates and merges are left out.
 
+## 26 December 2026 — version 0.2.14
+
+- On fixed maps the scanner can find active, tracked quest markers missing from the minimap. This covers
+  the route to the Council Chambers in The Void Assault and the fight with Sturiax the Burning Sky.
+- Boss lists loaded bosses and minibosses separately. Enemy lists other living foes the game has loaded,
+  even off screen. Repeat the selection for updated distance and direction. Combat sounds keep their usual range.
+
+Thanks to zhaoxinianyu for reporting both cases (#9 and #10).
+
 ## 16 December 2026 — version 0.2.13
 
 - The scanner now lists potions, experience tomes and favor tomes. It also lists loot within sound range even

@@ -80,7 +80,7 @@ internal static class ExplorationAccessibility
             if (gameplay && (now >= _nextRefresh || scannerCommand))
             {
                 _nextRefresh = now + RefreshSeconds;
-                Refresh(now);
+                Refresh(now, scannerCommand);
             }
             if (gameplay && scannerCommand) Handle(command);
             // R2 on a pad whose trigger element is unknown: its ability is not held back, so the chord does nothing.
@@ -93,7 +93,7 @@ internal static class ExplorationAccessibility
         catch (Exception ex) { ReportFailure(ex.Message); }
     }
 
-    private static void Refresh(double now)
+    private static void Refresh(double now, bool scannerCommand)
     {
         _hasEntries = false;
         if (!MapSectionWorld.TryCapturePlayer(out var world)) return;
@@ -112,7 +112,8 @@ internal static class ExplorationAccessibility
         ExplorationPersistence.Update(now, world);
         ExplorationBeacon.TryGetWalkability(out var nav);
         _hasEntries = ExplorationProbe.TryRefresh(world, nav, ExplorationBeacon.CurrentMap(world.Session),
-            _seenRange.Value, now, _cameFrom, Entries);
+            _seenRange.Value, now, _cameFrom, Entries,
+            scannerCommand || ExplorationBeacon.LockedKey?.StartsWith("enemy:", StringComparison.Ordinal) == true);
         PublishUnexplored(now);
         ExplorationFeedback.Refreshed();
         if (ExplorationProbe.LastFailure != null) ReportFailure(ExplorationProbe.LastFailure);

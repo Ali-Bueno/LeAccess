@@ -174,7 +174,7 @@ run before vitals in `MenuAccessibility.LateUpdate`). Tests: `LeAccess.Explorati
   shown, `GuidanceTargetReader.TryRead(..., requireMinimapVisible: false)`, plus the
   Morditas return arrow), exits (zone/dungeon transitions), travel (waypoints, portals),
   characters (NPCs, with service role), services (stash, forge, non-NPC merchants), enemies
-  (living hostiles within `ControllerTargetingParadigm._SkillTargetMaxDistance`). Chests,
+  (living hostiles in the loaded registry). Chests,
   loot and signposts are left to their own sounds.
 - Seen: a place enters the list once within `[Exploration] SeenRange` (20) with NavMesh
   line of sight; off-mesh places (doors, exits) within half that. Remembered per
@@ -342,7 +342,8 @@ implement the exploration mode as it is there and you did it halfway." Sources:
 | Player | jugador | every other player (`NearbyPlayerProbe.TryReadAll`), in sight or not, online only; entry "username, character name, Nivel N" (name and level only when known) |
 | LastDeath (D2R Corpse) | última muerte | "donde moriste": where the player last stood alive before dying in this scene; only a destination, Last Epoch leaves no corpse to pick up (renamed from "cadáver" 2026-10-08 at the user's request) |
 | Stash | alijo | `service.stash` |
-| Enemy | enemigo | live hostiles on screen (camera viewport, as a sighted player sees them) or within skill-targeting range (2026-10-08; before only targeting range, so the category was usually absent while exploring) |
+| Boss | jefe | loaded bosses and minibosses, using EnemyClassProbe (#9, 0.2.14) |
+| Enemy | enemigo | other living foes in HostileRegistry. Scanner commands and enemy locks request the whole registry without a range or camera filter. Automatic combat cues retain their own limits. |
 | Treasure | tesoro | chest identities of the world sounds (`WorldCueIdentityReader`), until opened |
 | Shrine | santuario | listeners under `ShrinesManager.GetAllShrineObjects()` (refreshed every 5 s) |
 | Interactable | mecanismo | everything else with a name: notes and journals (name tooltip and conversation, no actor), the forge and other non-NPC services, levers, signposts |
@@ -408,7 +409,7 @@ User report: after the cinematic from A90 the radar in B10 found only the map ex
   `registry=0/0/6/0` after loading has the shape of B20's normal arrival (`0/0/8/0`, 31880); the
   `39/27/5/0` at 30694 is A90's last scan logged during the load. Loot grew later from kills (a party
   member joined at 20:22:03). `[NearestEnemy] living` counts every registered living foe anywhere; the
-  scanner reads the same `HostileRegistry` limited to the screen or skill reach, and no enemy came into
+  scanner at the time read the same `HostileRegistry` limited to the screen or skill reach, and no enemy came into
   range before 30926. The `Map places` floor lines are one-shot diagnostics of the place-name probe
   (5 in B10, as elsewhere), not the scanner.
 - **The arrival area is bare.** The player spawns at `Transitions Folder/A90/TransitionExitWIP/from ( zone )`,

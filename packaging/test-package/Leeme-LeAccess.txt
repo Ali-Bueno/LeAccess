@@ -113,7 +113,11 @@ Al entrar en una zona de otra era se dice la era despues del nombre de la zona.
 Escaner: manten Create y mueve el stick derecho; arriba y abajo cambian de
 categoria, izquierda y derecha recorren sus elementos. El stick derecho solo es
 del juego: da ordenes a tus esbirros, y el mod dice "Esbirros: atacar a X" o
-"Esbirros: mover". Enemigo lista todos los enemigos en pantalla; ultima muerte
+"Esbirros: mover". Jefe incluye minijefes. Enemigo lista los demas enemigos vivos.
+Ambas categorias incluyen los que el juego tiene cargados fuera de pantalla.
+Repite la entrada para oir la distancia actual. Si el jefe aun no aparece,
+busca en Mision o en Ultima muerte. En mapas fijos, Mision tambien busca
+objetivos en seguimiento que faltan en el minimapa. Ultima muerte
 lleva a donde moriste (no hay cuerpo que recoger). Si el destino esta en otro
 piso se dice "en un nivel mas alto" o "mas bajo".
 Zona inexplorada N: borde del mapa explorado donde ninguna sala del minimapa
